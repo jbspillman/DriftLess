@@ -4,7 +4,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.routers.catalog import environments_router, products_router, regions_router, usecases_router
 from app.routers.config_settings import router as config_settings_router
+from app.routers.config_values import router as config_values_router
 from app.routers.product_versions import router as product_versions_router
+from app.routers.resolve import router as resolve_router
 from app.routers.sites import router as sites_router
 
 app = FastAPI(title=settings.app_name)
@@ -24,6 +26,8 @@ app.include_router(environments_router)
 app.include_router(products_router)
 app.include_router(product_versions_router)
 app.include_router(config_settings_router)
+app.include_router(config_values_router)
+app.include_router(resolve_router)
 
 
 @app.get("/health")

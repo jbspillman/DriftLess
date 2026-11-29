@@ -6,6 +6,7 @@ Run with: ../.venv/Scripts/python.exe scripts/seed.py
 from app.core.db import SessionLocal
 from app.models.catalog import Environment, Product, ProductVersion, Region, UseCase
 from app.models.config_setting import ConfigSetting
+from app.models.config_value import ConfigValue
 
 REGIONS = [
     ("NAMR", "North America"),
@@ -224,14 +225,46 @@ def seed() -> None:
         db.flush()
 
         ontap = products_by_code["ONTAP"]
+        settings_by_key = {}
         for setting in ONTAP_CONFIG_SETTINGS:
-            exists = (
+            existing = (
                 db.query(ConfigSetting)
                 .filter_by(product_id=ontap.id, key=setting["key"])
                 .first()
             )
+            if not existing:
+                existing = ConfigSetting(product_id=ontap.id, **setting)
+                db.add(existing)
+                db.flush()
+            settings_by_key[setting["key"]] = existing
+
+        # Global default (every scope dimension null): new data namespaces
+        # come up with NFS and SMB off until a UseCase/Pattern overrides it
+        # at a more specific scope. Demonstrates the layered-default model
+        # from _ideas.txt directly.
+        for key in ("namespace.nfs.service.enabled", "namespace.cifs.service.enabled"):
+            setting = settings_by_key[key]
+            exists = (
+                db.query(ConfigValue)
+                .filter_by(
+                    setting_id=setting.id,
+                    region_id=None,
+                    site_id=None,
+                    usecase_id=None,
+                    product_version_id=None,
+                    environment_id=None,
+                )
+                .first()
+            )
             if not exists:
-                db.add(ConfigSetting(product_id=ontap.id, **setting))
+                db.add(
+                    ConfigValue(
+                        setting_id=setting.id,
+                        value=False,
+                        notes="Global default: new data namespaces come up with this protocol off.",
+                        created_by="seed-script",
+                    )
+                )
 
         db.commit()
         print("Seed complete.")
