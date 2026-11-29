@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import emit_audit_event, serialize_model
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Product
@@ -45,13 +46,16 @@ def list_settings(
 
 @router.post("", response_model=ConfigSettingRead, status_code=status.HTTP_201_CREATED)
 def create_setting(
-    payload: ConfigSettingCreate, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+    payload: ConfigSettingCreate, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
 ) -> ConfigSetting:
     _assert_product_exists(payload.product_id, db)
     setting = ConfigSetting(**payload.model_dump(mode="json"))
     db.add(setting)
     db.commit()
     db.refresh(setting)
+    emit_audit_event(
+        action="create", entity="config-settings", entity_id=setting.id, actor=current_user.username, after=serialize_model(setting)
+    )
     return setting
 
 
@@ -67,20 +71,31 @@ def update_setting(
     setting_id: int,
     payload: ConfigSettingUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
 ) -> ConfigSetting:
     setting = _get_setting_or_404(setting_id, db)
+    before = serialize_model(setting)
     for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
         setattr(setting, field, value)
     db.commit()
     db.refresh(setting)
+    emit_audit_event(
+        action="update",
+        entity="config-settings",
+        entity_id=setting.id,
+        actor=current_user.username,
+        before=before,
+        after=serialize_model(setting),
+    )
     return setting
 
 
 @router.delete("/{setting_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_setting(
-    setting_id: int, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+    setting_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
 ) -> None:
     setting = _get_setting_or_404(setting_id, db)
+    before = serialize_model(setting)
     db.delete(setting)
     db.commit()
+    emit_audit_event(action="delete", entity="config-settings", entity_id=setting_id, actor=current_user.username, before=before)

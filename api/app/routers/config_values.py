@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import emit_audit_event, serialize_model
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Environment, ProductVersion, Region, Site, UseCase
@@ -59,6 +60,13 @@ def create_value(
     db.add(config_value)
     db.commit()
     db.refresh(config_value)
+    emit_audit_event(
+        action="create",
+        entity="config-values",
+        entity_id=config_value.id,
+        actor=current_user.username,
+        after=serialize_model(config_value),
+    )
     return config_value
 
 
@@ -77,6 +85,7 @@ def update_value(
     current_user: User = Depends(require_admin),
 ) -> ConfigValue:
     config_value = _get_value_or_404(value_id, db)
+    before = serialize_model(config_value)
     data = payload.model_dump(exclude_unset=True, mode="json")
     _validate_dimensions(data, db)
     for field, value in data.items():
@@ -84,13 +93,23 @@ def update_value(
     config_value.updated_by = current_user.username
     db.commit()
     db.refresh(config_value)
+    emit_audit_event(
+        action="update",
+        entity="config-values",
+        entity_id=config_value.id,
+        actor=current_user.username,
+        before=before,
+        after=serialize_model(config_value),
+    )
     return config_value
 
 
 @router.delete("/{value_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_value(
-    value_id: int, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+    value_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
 ) -> None:
     config_value = _get_value_or_404(value_id, db)
+    before = serialize_model(config_value)
     db.delete(config_value)
     db.commit()
+    emit_audit_event(action="delete", entity="config-values", entity_id=value_id, actor=current_user.username, before=before)
