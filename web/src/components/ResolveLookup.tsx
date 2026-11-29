@@ -38,13 +38,17 @@ export function ResolveLookup() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    // Only (re)fetches the list for the dropdown - does NOT clear siteId,
+    // since Site can set Region itself (see its onChange below) and that
+    // would otherwise immediately wipe the just-made Site selection.
     if (!regionId) {
-      setSiteList([]);
-      setSiteId("");
+      Promise.all(regionList.map((r) => sites.listByRegion(r.id)))
+        .then((lists) => setSiteList(lists.flat()))
+        .catch(() => setSiteList([]));
       return;
     }
     sites.listByRegion(Number(regionId)).then(setSiteList).catch(() => setSiteList([]));
-  }, [regionId]);
+  }, [regionId, regionList]);
 
   useEffect(() => {
     if (!productId) {
@@ -97,7 +101,14 @@ export function ResolveLookup() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
         <label>
           Region
-          <select value={regionId} onChange={(e) => setRegionId(e.target.value)} style={selectStyle}>
+          <select
+            value={regionId}
+            onChange={(e) => {
+              setRegionId(e.target.value);
+              setSiteId(""); // explicit region change - Site no longer necessarily valid
+            }}
+            style={selectStyle}
+          >
             <option value="">(any)</option>
             {regionList.map((r) => (
               <option key={r.id} value={r.id}>
@@ -108,11 +119,25 @@ export function ResolveLookup() {
         </label>
         <label>
           Site
-          <select value={siteId} onChange={(e) => setSiteId(e.target.value)} style={selectStyle} disabled={!regionId}>
+          <select
+            value={siteId}
+            onChange={(e) => {
+              const newSiteId = e.target.value;
+              setSiteId(newSiteId);
+              // Site implies its Region, and the resolution engine matches
+              // dimensions independently (it doesn't infer hierarchy) - so
+              // keep Region in sync or region-scoped overrides silently stop matching.
+              if (newSiteId) {
+                const site = siteList.find((s) => String(s.id) === newSiteId);
+                if (site) setRegionId(String(site.region_id));
+              }
+            }}
+            style={selectStyle}
+          >
             <option value="">(any)</option>
             {siteList.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {regionId ? s.name : `${s.name} (${regionList.find((r) => r.id === s.region_id)?.code ?? s.region_id})`}
               </option>
             ))}
           </select>
