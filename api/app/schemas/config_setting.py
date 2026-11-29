@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
 from app.models.config_setting import DataType, ResourceLevel
@@ -6,7 +8,9 @@ from app.models.config_setting import DataType, ResourceLevel
 class ApiTemplate(BaseModel):
     method: str
     path: str
-    body: dict | None = None
+    # Any JSON value, not just an object - some APIs take a bare string,
+    # array, or scalar body rather than a JSON object.
+    body: Any | None = None
 
 
 class ConfigSettingCreate(BaseModel):

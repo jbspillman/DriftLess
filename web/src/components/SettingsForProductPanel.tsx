@@ -141,6 +141,20 @@ function SettingDetail({
     }
   }
 
+  async function handleToggleCliOnly(checked: boolean) {
+    setCliOnly(checked);
+    setError(null);
+    try {
+      await configSettings.update(setting.id, {
+        api_get_template: checked ? null : apiGetJson ? JSON.parse(apiGetJson) : null,
+        api_set_template: checked ? null : apiSetJson ? JSON.parse(apiSetJson) : null,
+      });
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update CLI-only flag");
+    }
+  }
+
   async function handleDelete() {
     if (!window.confirm("Delete this setting? Its layered overrides will be orphaned.")) return;
     try {
@@ -201,19 +215,32 @@ function SettingDetail({
         </label>
         <label>
           CLI set template
-          <input value={cliSet} disabled={!canEdit} onChange={(e) => setCliSet(e.target.value)} style={monoInputStyle} />
+          <textarea
+            value={cliSet}
+            disabled={!canEdit}
+            onChange={(e) => setCliSet(e.target.value)}
+            rows={4}
+            style={monoTextareaStyle}
+          />
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexDirection: "row" }}>
-          <input type="checkbox" checked={cliOnly} disabled={!canEdit} onChange={(e) => setCliOnly(e.target.checked)} />
-          CLI only (no REST API)
+          <input type="checkbox" checked={cliOnly} disabled={!canEdit} onChange={(e) => handleToggleCliOnly(e.target.checked)} />
+          CLI only (no REST API) - saves immediately
         </label>
         <label>
           API get template (JSON)
           <input value={apiGetJson} disabled={!canEdit} onChange={(e) => setApiGetJson(e.target.value)} style={monoInputStyle} />
         </label>
         <label>
-          API set template (JSON)
-          <input value={apiSetJson} disabled={!canEdit} onChange={(e) => setApiSetJson(e.target.value)} style={monoInputStyle} />
+          API set template - body can be JSON, plain text, or any other format the target API expects
+          <textarea
+            value={apiSetJson}
+            disabled={!canEdit}
+            onChange={(e) => setApiSetJson(e.target.value)}
+            rows={6}
+            style={monoTextareaStyle}
+            placeholder='{"method": "PATCH", "path": "/api/...", "body": {"key": "{value}"}}'
+          />
         </label>
         <div style={{ display: "flex", gap: "1rem" }}>
           <label style={{ flex: 1 }}>
@@ -243,3 +270,4 @@ function SettingDetail({
 
 const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
 const monoInputStyle: React.CSSProperties = { ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem" };
+const monoTextareaStyle: React.CSSProperties = { ...monoInputStyle, resize: "vertical" };
