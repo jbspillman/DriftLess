@@ -35,6 +35,23 @@ type TreeNavProps = {
   refreshKey: number;
 };
 
+/** Refetches children for every currently-expanded id, without touching which ids are expanded. */
+function refreshExpandedMap<T>(
+  currentMap: Record<number, T[]>,
+  fetcher: (id: number) => Promise<T[]>,
+  setter: (next: Record<number, T[]>) => void,
+) {
+  const ids = Object.keys(currentMap).map(Number);
+  if (ids.length === 0) return;
+  Promise.all(ids.map((id) => fetcher(id))).then((results) => {
+    const next: Record<number, T[]> = {};
+    ids.forEach((id, idx) => {
+      next[id] = results[idx];
+    });
+    setter(next);
+  });
+}
+
 export function TreeNav({
   selected,
   onSelect,
@@ -62,10 +79,17 @@ export function TreeNav({
     usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
     environmentsApi.list().then(setEnvironmentList).catch(() => setEnvironmentList([]));
     products.list().then(setProductList).catch(() => setProductList([]));
-    setExpandedRegions({});
-    setExpandedSites({});
-    setExpandedClusters({});
-    setExpandedProducts({});
+  }, [refreshKey]);
+
+  useEffect(() => {
+    // Refresh contents of whatever is currently expanded (so a create/edit/
+    // delete elsewhere shows up) without collapsing anything - the tree
+    // should stay at whatever depth the user left it.
+    refreshExpandedMap(expandedRegions, (id) => sites.listByRegion(id), setExpandedRegions);
+    refreshExpandedMap(expandedSites, (id) => fileClusters.listBySite(id), setExpandedSites);
+    refreshExpandedMap(expandedClusters, (id) => namespaces.listByCluster(id), setExpandedClusters);
+    refreshExpandedMap(expandedProducts, (id) => productVersions.listByProduct(id), setExpandedProducts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
   async function toggleRegion(regionId: number) {
@@ -119,7 +143,16 @@ export function TreeNav({
     selected.id === node.id;
 
   return (
-    <nav style={{ width: 280, borderRight: "1px solid #e5e5e5", paddingRight: "1rem", fontSize: "0.9rem" }}>
+    <nav
+      style={{
+        width: 300,
+        borderRight: "1px solid #e5e5e5",
+        paddingRight: "1rem",
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        fontSize: "0.82rem",
+        lineHeight: 1.5,
+      }}
+    >
       <Section title="Regions" onAdd={canEdit ? onAddRegion : undefined}>
         {regionList.map((region) => (
           <div key={region.id}>
@@ -131,7 +164,7 @@ export function TreeNav({
               expanded={!!expandedRegions[region.id]}
             />
             {expandedRegions[region.id] && (
-              <div style={{ paddingLeft: "1.25rem" }}>
+              <Indent>
                 {expandedRegions[region.id].length === 0 && <Muted>no sites</Muted>}
                 {expandedRegions[region.id].map((site) => (
                   <div key={site.id}>
@@ -143,7 +176,7 @@ export function TreeNav({
                       expanded={!!expandedSites[site.id]}
                     />
                     {expandedSites[site.id] && (
-                      <div style={{ paddingLeft: "1.25rem" }}>
+                      <Indent>
                         {expandedSites[site.id].length === 0 && <Muted>no clusters</Muted>}
                         {expandedSites[site.id].map((cluster) => (
                           <div key={cluster.id}>
@@ -155,7 +188,7 @@ export function TreeNav({
                               expanded={!!expandedClusters[cluster.id]}
                             />
                             {expandedClusters[cluster.id] && (
-                              <div style={{ paddingLeft: "1.25rem" }}>
+                              <Indent>
                                 {expandedClusters[cluster.id].length === 0 && <Muted>no namespaces</Muted>}
                                 {expandedClusters[cluster.id].map((ns) => (
                                   <Row
@@ -165,31 +198,17 @@ export function TreeNav({
                                     onClick={() => onSelect({ type: "namespace", id: ns.id, clusterId: cluster.id })}
                                   />
                                 ))}
-                                {canEdit && (
-                                  <button
-                                    onClick={() => onAddNamespace(cluster.id)}
-                                    style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", marginTop: "0.2rem" }}
-                                  >
-                                    + Add Namespace
-                                  </button>
-                                )}
-                              </div>
+                                {canEdit && <AddLeaf label="+ namespace" onClick={() => onAddNamespace(cluster.id)} />}
+                              </Indent>
                             )}
                           </div>
                         ))}
-                        {canEdit && (
-                          <button
-                            onClick={() => onAddCluster(site.id)}
-                            style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", marginTop: "0.2rem" }}
-                          >
-                            + Add Cluster
-                          </button>
-                        )}
-                      </div>
+                        {canEdit && <AddLeaf label="+ cluster" onClick={() => onAddCluster(site.id)} />}
+                      </Indent>
                     )}
                   </div>
                 ))}
-              </div>
+              </Indent>
             )}
           </div>
         ))}
@@ -228,7 +247,7 @@ export function TreeNav({
               expanded={!!expandedProducts[product.id]}
             />
             {expandedProducts[product.id] && (
-              <div style={{ paddingLeft: "1.25rem" }}>
+              <Indent>
                 {expandedProducts[product.id].map((version) => (
                   <Row
                     key={version.id}
@@ -238,11 +257,11 @@ export function TreeNav({
                   />
                 ))}
                 <Row
-                  label="Config settings..."
+                  label="settings..."
                   selected={selected?.type === "settings-for-product" && selected.productId === product.id}
                   onClick={() => onSelect({ type: "settings-for-product", productId: product.id })}
                 />
-              </div>
+              </Indent>
             )}
           </div>
         ))}
@@ -255,16 +274,21 @@ function Section({ title, onAdd, children }: { title: string; onAdd?: () => void
   return (
     <div style={{ marginBottom: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <strong>{title}</strong>
+        <strong style={{ letterSpacing: "0.02em" }}>{title}</strong>
         {onAdd && (
-          <button onClick={onAdd} style={{ fontSize: "0.8rem", padding: "0.1rem 0.4rem" }}>
-            + Add
+          <button onClick={onAdd} style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", fontFamily: "inherit" }}>
+            + add
           </button>
         )}
       </div>
       <div>{children}</div>
     </div>
   );
+}
+
+/** A nested level, with a left guide line like a JSON/code tree explorer. */
+function Indent({ children }: { children: React.ReactNode }) {
+  return <div style={{ marginLeft: "0.5rem", paddingLeft: "0.75rem", borderLeft: "1px solid #e0e0e0" }}>{children}</div>;
 }
 
 function Row({
@@ -280,31 +304,51 @@ function Row({
   onToggle?: () => void;
   expanded?: boolean;
 }) {
+  const [hovered, setHovered] = useState(false);
   return (
     <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       style={{
         display: "flex",
         alignItems: "center",
-        gap: "0.25rem",
-        padding: "0.15rem 0",
-        background: selected ? "#eef2ff" : "transparent",
+        gap: "0.3rem",
+        padding: "0.1rem 0.25rem",
+        borderRadius: 3,
+        background: selected ? "#eef2ff" : hovered ? "#f6f6f6" : "transparent",
         cursor: "pointer",
       }}
     >
       {onToggle ? (
-        <span onClick={onToggle} style={{ width: "1rem", display: "inline-block" }}>
-          {expanded ? "▼" : "▶"}
+        <span onClick={onToggle} style={{ width: "0.9rem", display: "inline-block", color: "#888", userSelect: "none" }}>
+          {expanded ? "▾" : "▸"}
         </span>
       ) : (
-        <span style={{ width: "1rem", display: "inline-block" }} />
+        <span style={{ width: "0.9rem", display: "inline-block" }} />
       )}
-      <span onClick={onClick} style={{ flex: 1 }}>
+      <span onClick={onClick} style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {label}
       </span>
     </div>
   );
 }
 
+function AddLeaf({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        color: "#2563eb",
+        cursor: "pointer",
+        padding: "0.1rem 0.25rem",
+        marginTop: "0.1rem",
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
 function Muted({ children }: { children: React.ReactNode }) {
-  return <div style={{ color: "#999", fontSize: "0.8rem" }}>{children}</div>;
+  return <div style={{ color: "#999", padding: "0.1rem 0.25rem" }}>{children}</div>;
 }
