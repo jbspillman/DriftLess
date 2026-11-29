@@ -5,8 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.deps import get_current_user
 from app.models.config_setting import ConfigSetting
 from app.models.config_value import ConfigValue
+from app.models.user import User
 from app.schemas.resolve import ResolvedSettingRead
 from app.services.resolution import ScopeTarget, render_template, resolve_setting
 
@@ -92,6 +94,7 @@ def resolve_single(
     file_path: str | None = Query(default=None),
     file_share_export_name: str | None = Query(default=None),
     db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ) -> dict:
     setting = db.get(ConfigSetting, setting_id)
     if setting is None:
@@ -122,6 +125,7 @@ def resolve_bulk(
     file_path: str | None = Query(default=None),
     file_share_export_name: str | None = Query(default=None),
     db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ) -> list[dict]:
     settings = list(db.scalars(select(ConfigSetting).where(ConfigSetting.product_id == product_id)).all())
     target = ScopeTarget(

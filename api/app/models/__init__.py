@@ -1,6 +1,7 @@
 from app.models.catalog import Environment, Product, ProductVersion, Region, Site, UseCase
 from app.models.config_setting import ConfigSetting, DataType, ResourceLevel
 from app.models.config_value import ConfigValue
+from app.models.user import User
 
 __all__ = [
     "Region",
@@ -13,4 +14,5 @@ __all__ = [
     "DataType",
     "ResourceLevel",
     "ConfigValue",
+    "User",
 ]

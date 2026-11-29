@@ -13,9 +13,6 @@ class ConfigValueCreate(BaseModel):
     environment_id: int | None = None
     value: Any
     notes: str | None = None
-    # Accepted directly from the client for now - Phase 4 auth will derive
-    # this from the session instead and remove it from the request body.
-    created_by: str
 
 
 class ConfigValueUpdate(BaseModel):
@@ -26,7 +23,6 @@ class ConfigValueUpdate(BaseModel):
     environment_id: int | None = None
     value: Any = None
     notes: str | None = None
-    updated_by: str | None = None
 
 
 class ConfigValueRead(BaseModel):

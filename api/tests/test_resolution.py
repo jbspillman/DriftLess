@@ -37,7 +37,7 @@ def test_no_match_returns_null_value(client):
 
 def test_global_default_applies_when_no_override(client):
     ctx = _setup_scope(client)
-    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False, "created_by": "tester"})
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False})
 
     resp = client.get(
         "/api/resolve",
@@ -56,14 +56,13 @@ def test_global_default_applies_when_no_override(client):
 
 def test_more_specific_usecase_override_wins_over_global(client):
     ctx = _setup_scope(client)
-    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False, "created_by": "tester"})
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False})
     client.post(
         "/api/values",
         json={
             "setting_id": ctx["setting"]["id"],
             "usecase_id": ctx["usecase"]["id"],
             "value": True,
-            "created_by": "tester",
         },
     )
 
@@ -87,7 +86,6 @@ def test_environment_outweighs_site_and_usecase(client):
             "usecase_id": ctx["usecase"]["id"],
             "site_id": ctx["site"]["id"],
             "value": False,
-            "created_by": "tester",
         },
     )
     client.post(
@@ -96,7 +94,6 @@ def test_environment_outweighs_site_and_usecase(client):
             "setting_id": ctx["setting"]["id"],
             "environment_id": ctx["env"]["id"],
             "value": True,
-            "created_by": "tester",
         },
     )
 
@@ -115,14 +112,13 @@ def test_environment_outweighs_site_and_usecase(client):
 def test_non_matching_value_is_excluded_even_if_more_specific(client):
     ctx = _setup_scope(client)
     other_usecase = client.post("/api/usecases", json={"code": "Vault", "name": "Vault"}).json()
-    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False, "created_by": "tester"})
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False})
     client.post(
         "/api/values",
         json={
             "setting_id": ctx["setting"]["id"],
             "usecase_id": other_usecase["id"],
             "value": True,
-            "created_by": "tester",
         },
     )
 
@@ -135,7 +131,7 @@ def test_non_matching_value_is_excluded_even_if_more_specific(client):
 
 def test_resolve_renders_templates_with_placeholders(client):
     ctx = _setup_scope(client)
-    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": True, "created_by": "tester"})
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": True})
     client.put(
         f"/api/settings/{ctx['setting']['id']}",
         json={

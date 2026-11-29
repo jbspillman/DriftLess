@@ -6,6 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.deps import get_current_user, require_admin
+from app.models.user import User
 
 
 def make_crud_router(
@@ -17,15 +19,22 @@ def make_crud_router(
     prefix: str,
     tag: str,
 ) -> APIRouter:
-    """Builds a standard list/create/get/update/delete router for a flat catalog model."""
+    """Builds a standard list/create/get/update/delete router for a flat catalog model.
+
+    Reads require any logged-in user; writes require the admin allowlist.
+    """
     router = APIRouter(prefix=prefix, tags=[tag])
 
     @router.get("", response_model=list[read_schema])
-    def list_items(db: Session = Depends(get_db)) -> list[Any]:
+    def list_items(db: Session = Depends(get_db), _user: User = Depends(get_current_user)) -> list[Any]:
         return list(db.scalars(select(model)).all())
 
     @router.post("", response_model=read_schema, status_code=status.HTTP_201_CREATED)
-    def create_item(payload: create_schema, db: Session = Depends(get_db)) -> Any:  # type: ignore[valid-type]
+    def create_item(
+        payload: create_schema,  # type: ignore[valid-type]
+        db: Session = Depends(get_db),
+        _user: User = Depends(require_admin),
+    ) -> Any:
         item = model(**payload.model_dump())
         db.add(item)
         db.commit()
@@ -33,14 +42,19 @@ def make_crud_router(
         return item
 
     @router.get("/{item_id}", response_model=read_schema)
-    def get_item(item_id: int, db: Session = Depends(get_db)) -> Any:
+    def get_item(item_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)) -> Any:
         item = db.get(model, item_id)
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{tag} not found")
         return item
 
     @router.put("/{item_id}", response_model=read_schema)
-    def update_item(item_id: int, payload: update_schema, db: Session = Depends(get_db)) -> Any:  # type: ignore[valid-type]
+    def update_item(
+        item_id: int,
+        payload: update_schema,  # type: ignore[valid-type]
+        db: Session = Depends(get_db),
+        _user: User = Depends(require_admin),
+    ) -> Any:
         item = db.get(model, item_id)
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{tag} not found")
@@ -51,7 +65,9 @@ def make_crud_router(
         return item
 
     @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-    def delete_item(item_id: int, db: Session = Depends(get_db)) -> None:
+    def delete_item(
+        item_id: int, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+    ) -> None:
         item = db.get(model, item_id)
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{tag} not found")

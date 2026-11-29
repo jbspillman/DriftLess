@@ -44,6 +44,17 @@ cd api
 ../.venv/Scripts/python.exe -m pytest
 ```
 
+### Auth
+
+Every endpoint except `/health` requires a logged-in session. Accounts are self-service
+(`POST /api/auth/register`) - whether an account can write is purely based on whether its
+username is in `DRIFTLESS_ADMIN_USERNAMES` (comma-separated), not anything stored per-user.
+Everyone else who logs in is read-only automatically.
+
+```
+DRIFTLESS_ADMIN_USERNAMES=alice,bob ../.venv/Scripts/python.exe -m uvicorn app.main:app
+```
+
 ## Frontend
 
 ```

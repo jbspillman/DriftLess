@@ -3,8 +3,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Product
 from app.models.config_setting import ConfigSetting, ResourceLevel
+from app.models.user import User
 from app.schemas.config_setting import ConfigSettingCreate, ConfigSettingRead, ConfigSettingUpdate
 
 router = APIRouter(prefix="/api/settings", tags=["config-settings"])
@@ -28,6 +30,7 @@ def list_settings(
     resource_level: ResourceLevel | None = Query(default=None),
     has_api: bool | None = Query(default=None),
     db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ) -> list[ConfigSetting]:
     stmt = select(ConfigSetting)
     if product_id is not None:
@@ -41,7 +44,9 @@ def list_settings(
 
 
 @router.post("", response_model=ConfigSettingRead, status_code=status.HTTP_201_CREATED)
-def create_setting(payload: ConfigSettingCreate, db: Session = Depends(get_db)) -> ConfigSetting:
+def create_setting(
+    payload: ConfigSettingCreate, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+) -> ConfigSetting:
     _assert_product_exists(payload.product_id, db)
     setting = ConfigSetting(**payload.model_dump(mode="json"))
     db.add(setting)
@@ -51,12 +56,19 @@ def create_setting(payload: ConfigSettingCreate, db: Session = Depends(get_db)) 
 
 
 @router.get("/{setting_id}", response_model=ConfigSettingRead)
-def get_setting(setting_id: int, db: Session = Depends(get_db)) -> ConfigSetting:
+def get_setting(
+    setting_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+) -> ConfigSetting:
     return _get_setting_or_404(setting_id, db)
 
 
 @router.put("/{setting_id}", response_model=ConfigSettingRead)
-def update_setting(setting_id: int, payload: ConfigSettingUpdate, db: Session = Depends(get_db)) -> ConfigSetting:
+def update_setting(
+    setting_id: int,
+    payload: ConfigSettingUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_admin),
+) -> ConfigSetting:
     setting = _get_setting_or_404(setting_id, db)
     for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
         setattr(setting, field, value)
@@ -66,7 +78,9 @@ def update_setting(setting_id: int, payload: ConfigSettingUpdate, db: Session = 
 
 
 @router.delete("/{setting_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_setting(setting_id: int, db: Session = Depends(get_db)) -> None:
+def delete_setting(
+    setting_id: int, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+) -> None:
     setting = _get_setting_or_404(setting_id, db)
     db.delete(setting)
     db.commit()

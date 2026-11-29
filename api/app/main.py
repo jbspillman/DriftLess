@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.routers.auth import router as auth_router
 from app.routers.catalog import environments_router, products_router, regions_router, usecases_router
 from app.routers.config_settings import router as config_settings_router
 from app.routers.config_values import router as config_values_router
@@ -19,6 +20,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(regions_router)
 app.include_router(sites_router)
 app.include_router(usecases_router)

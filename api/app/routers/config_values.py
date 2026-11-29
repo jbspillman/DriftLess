@@ -3,9 +3,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Environment, ProductVersion, Region, Site, UseCase
 from app.models.config_setting import ConfigSetting
 from app.models.config_value import ConfigValue
+from app.models.user import User
 from app.schemas.config_value import ConfigValueCreate, ConfigValueRead, ConfigValueUpdate
 
 router = APIRouter(prefix="/api/values", tags=["config-values"])
@@ -34,7 +36,11 @@ def _get_value_or_404(value_id: int, db: Session) -> ConfigValue:
 
 
 @router.get("", response_model=list[ConfigValueRead])
-def list_values(setting_id: int | None = Query(default=None), db: Session = Depends(get_db)) -> list[ConfigValue]:
+def list_values(
+    setting_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> list[ConfigValue]:
     stmt = select(ConfigValue)
     if setting_id is not None:
         stmt = stmt.where(ConfigValue.setting_id == setting_id)
@@ -42,12 +48,14 @@ def list_values(setting_id: int | None = Query(default=None), db: Session = Depe
 
 
 @router.post("", response_model=ConfigValueRead, status_code=status.HTTP_201_CREATED)
-def create_value(payload: ConfigValueCreate, db: Session = Depends(get_db)) -> ConfigValue:
+def create_value(
+    payload: ConfigValueCreate, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
+) -> ConfigValue:
     if db.get(ConfigSetting, payload.setting_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Config setting not found")
     data = payload.model_dump(mode="json")
     _validate_dimensions(data, db)
-    config_value = ConfigValue(**data)
+    config_value = ConfigValue(**data, created_by=current_user.username)
     db.add(config_value)
     db.commit()
     db.refresh(config_value)
@@ -55,24 +63,34 @@ def create_value(payload: ConfigValueCreate, db: Session = Depends(get_db)) -> C
 
 
 @router.get("/{value_id}", response_model=ConfigValueRead)
-def get_value(value_id: int, db: Session = Depends(get_db)) -> ConfigValue:
+def get_value(
+    value_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+) -> ConfigValue:
     return _get_value_or_404(value_id, db)
 
 
 @router.put("/{value_id}", response_model=ConfigValueRead)
-def update_value(value_id: int, payload: ConfigValueUpdate, db: Session = Depends(get_db)) -> ConfigValue:
+def update_value(
+    value_id: int,
+    payload: ConfigValueUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+) -> ConfigValue:
     config_value = _get_value_or_404(value_id, db)
     data = payload.model_dump(exclude_unset=True, mode="json")
     _validate_dimensions(data, db)
     for field, value in data.items():
         setattr(config_value, field, value)
+    config_value.updated_by = current_user.username
     db.commit()
     db.refresh(config_value)
     return config_value
 
 
 @router.delete("/{value_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_value(value_id: int, db: Session = Depends(get_db)) -> None:
+def delete_value(
+    value_id: int, db: Session = Depends(get_db), _user: User = Depends(require_admin)
+) -> None:
     config_value = _get_value_or_404(value_id, db)
     db.delete(config_value)
     db.commit()
