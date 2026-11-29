@@ -170,11 +170,16 @@ function SettingDetail({
   async function handleToggleCliOnly(checked: boolean) {
     setCliOnly(checked);
     setError(null);
+    if (!checked) {
+      // Unchecking alone has nothing meaningful to persist - has_api is
+      // driven by whether the API template fields actually have content.
+      // Fill those in and hit Save to really enable API support; saving
+      // an empty payload here would just get immediately overwritten back
+      // to CLI-only on refresh (has_api would still be false).
+      return;
+    }
     try {
-      await configSettings.update(setting.id, {
-        api_get_template: checked ? null : apiGetJson ? JSON.parse(apiGetJson) : null,
-        api_set_template: checked ? null : apiSetJson ? JSON.parse(apiSetJson) : null,
-      });
+      await configSettings.update(setting.id, { api_get_template: null, api_set_template: null });
       await onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to update CLI-only flag");
@@ -251,7 +256,8 @@ function SettingDetail({
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexDirection: "row" }}>
           <input type="checkbox" checked={cliOnly} disabled={!canEdit} onChange={(e) => handleToggleCliOnly(e.target.checked)} />
-          CLI only (no REST API) - saves immediately
+          CLI only (no REST API) - checking this saves immediately; unchecking requires filling in
+          the API templates below and clicking Save
         </label>
         <label>
           API get template (JSON)
