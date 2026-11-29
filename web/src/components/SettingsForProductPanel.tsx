@@ -95,6 +95,7 @@ function SettingDetail({
   const [description, setDescription] = useState(setting.description ?? "");
   const [dataType, setDataType] = useState<DataType>(setting.data_type);
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>(setting.resource_level);
+  const [cliOnly, setCliOnly] = useState(!setting.has_api);
   const [cliGet, setCliGet] = useState(setting.cli_get_template ?? "");
   const [cliSet, setCliSet] = useState(setting.cli_set_template ?? "");
   const [apiGetJson, setApiGetJson] = useState(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
@@ -109,6 +110,7 @@ function SettingDetail({
     setDescription(setting.description ?? "");
     setDataType(setting.data_type);
     setResourceLevel(setting.resource_level);
+    setCliOnly(!setting.has_api);
     setCliGet(setting.cli_get_template ?? "");
     setCliSet(setting.cli_set_template ?? "");
     setApiGetJson(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
@@ -128,8 +130,8 @@ function SettingDetail({
         resource_level: resourceLevel,
         cli_get_template: cliGet || null,
         cli_set_template: cliSet || null,
-        api_get_template: apiGetJson ? JSON.parse(apiGetJson) : null,
-        api_set_template: apiSetJson ? JSON.parse(apiSetJson) : null,
+        api_get_template: !cliOnly && apiGetJson ? JSON.parse(apiGetJson) : null,
+        api_set_template: !cliOnly && apiSetJson ? JSON.parse(apiSetJson) : null,
         external_control_policy_id: controlPolicyId || null,
         external_config_setting_id: configSettingId || null,
       });
@@ -200,6 +202,10 @@ function SettingDetail({
         <label>
           CLI set template
           <input value={cliSet} disabled={!canEdit} onChange={(e) => setCliSet(e.target.value)} style={monoInputStyle} />
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexDirection: "row" }}>
+          <input type="checkbox" checked={cliOnly} disabled={!canEdit} onChange={(e) => setCliOnly(e.target.checked)} />
+          CLI only (no REST API)
         </label>
         <label>
           API get template (JSON)
