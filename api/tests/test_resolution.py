@@ -166,3 +166,52 @@ def test_bulk_resolve_returns_all_settings_for_product(client):
     assert resp.status_code == 200
     keys = [item["setting_key"] for item in resp.json()]
     assert keys == ["namespace.nfs.service.enabled"]
+
+
+def test_namespace_type_layers_independently(client):
+    ctx = _setup_scope(client)
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "namespace_type": "admin", "value": False})
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "namespace_type": "data", "value": True})
+
+    admin_resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"], "namespace_type": "admin"})
+    assert admin_resp.json()["value"] is False
+
+    data_resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"], "namespace_type": "data"})
+    assert data_resp.json()["value"] is True
+
+    # no namespace_type target matches neither (both rows are scoped) - falls back to no match
+    neither_resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"]})
+    assert neither_resp.json()["value"] is None
+
+
+def test_namespace_type_outweighs_usecase_but_not_product_version(client):
+    ctx = _setup_scope(client)
+    client.post(
+        "/api/values",
+        json={"setting_id": ctx["setting"]["id"], "usecase_id": ctx["usecase"]["id"], "value": False},
+    )
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "namespace_type": "data", "value": True})
+    client.post(
+        "/api/values",
+        json={"setting_id": ctx["setting"]["id"], "product_version_id": ctx["version"]["id"], "value": False},
+    )
+
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "usecase_id": ctx["usecase"]["id"],
+            "namespace_type": "data",
+        },
+    )
+    assert resp.json()["value"] is True  # namespace_type (20) beats usecase (10)
+
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "namespace_type": "data",
+            "product_version_id": ctx["version"]["id"],
+        },
+    )
+    assert resp.json()["value"] is False  # product_version (100) beats namespace_type (20)

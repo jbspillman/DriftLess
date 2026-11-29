@@ -24,6 +24,7 @@ class Site(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
 
     region: Mapped["Region"] = relationship(back_populates="sites")
+    clusters: Mapped[list["FileCluster"]] = relationship(back_populates="site", cascade="all, delete-orphan")
 
 
 class UseCase(Base):
@@ -61,3 +62,19 @@ class ProductVersion(Base):
     version: Mapped[str] = mapped_column(String(64), nullable=False)
 
     product: Mapped["Product"] = relationship(back_populates="versions")
+
+
+class FileCluster(Base):
+    """A real (or planned) cluster - the physical/logical unit Namespaces live on."""
+
+    __tablename__ = "file_clusters"
+    __table_args__ = (UniqueConstraint("site_id", "name", name="uq_cluster_name_per_site"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id"), nullable=False)
+    product_version_id: Mapped[int] = mapped_column(ForeignKey("product_versions.id"), nullable=False)
+    environment_id: Mapped[int] = mapped_column(ForeignKey("environments.id"), nullable=False)
+
+    site: Mapped["Site"] = relationship(back_populates="clusters")
+    namespaces: Mapped[list["Namespace"]] = relationship(back_populates="cluster", cascade="all, delete-orphan")

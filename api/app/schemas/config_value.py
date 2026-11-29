@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.namespace import NamespaceType
+
 
 class ConfigValueCreate(BaseModel):
     setting_id: int
@@ -11,6 +13,7 @@ class ConfigValueCreate(BaseModel):
     usecase_id: int | None = None
     product_version_id: int | None = None
     environment_id: int | None = None
+    namespace_type: NamespaceType | None = None
     value: Any
     notes: str | None = None
 
@@ -21,6 +24,7 @@ class ConfigValueUpdate(BaseModel):
     usecase_id: int | None = None
     product_version_id: int | None = None
     environment_id: int | None = None
+    namespace_type: NamespaceType | None = None
     value: Any = None
     notes: str | None = None
 
@@ -34,6 +38,7 @@ class ConfigValueRead(BaseModel):
     usecase_id: int | None
     product_version_id: int | None
     environment_id: int | None
+    namespace_type: NamespaceType | None
     value: Any
     notes: str | None
     created_by: str

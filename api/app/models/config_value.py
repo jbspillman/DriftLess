@@ -28,6 +28,8 @@ class ConfigValue(Base):
     usecase_id: Mapped[int | None] = mapped_column(ForeignKey("usecases.id"), nullable=True)
     product_version_id: Mapped[int | None] = mapped_column(ForeignKey("product_versions.id"), nullable=True)
     environment_id: Mapped[int | None] = mapped_column(ForeignKey("environments.id"), nullable=True)
+    # Not a FK - a classification filter (admin/data), not a reference to a specific record.
+    namespace_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     value: Mapped[dict] = mapped_column(JSON, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

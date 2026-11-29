@@ -5,6 +5,11 @@ export type Environment = { id: number; code: string; name: string };
 export type Product = { id: number; code: string; name: string };
 export type ProductVersion = { id: number; product_id: number; version: string };
 
+export type FileCluster = { id: number; name: string; site_id: number; product_version_id: number; environment_id: number };
+
+export type NamespaceType = "admin" | "data";
+export type Namespace = { id: number; cluster_id: number; name: string; type: NamespaceType; usecase_id: number | null };
+
 export type ResourceLevel = "cluster" | "namespace" | "storage_pool" | "path" | "share_export";
 export type DataType = "bool" | "int" | "string" | "enum" | "json";
 
@@ -35,6 +40,7 @@ export type ConfigValue = {
   usecase_id: number | null;
   product_version_id: number | null;
   environment_id: number | null;
+  namespace_type: NamespaceType | null;
   value: unknown;
   notes: string | null;
   created_by: string;
@@ -49,6 +55,7 @@ export type MatchedScope = {
   usecase_id: number | null;
   product_version_id: number | null;
   environment_id: number | null;
+  namespace_type: NamespaceType | null;
   score: number;
 };
 

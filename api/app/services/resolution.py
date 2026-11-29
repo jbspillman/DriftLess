@@ -10,6 +10,7 @@ from app.models.config_value import ConfigValue
 DIMENSION_WEIGHTS: dict[str, int] = {
     "environment_id": 1000,
     "product_version_id": 100,
+    "namespace_type": 20,
     "usecase_id": 10,
     "site_id": 5,
     "region_id": 1,
@@ -23,6 +24,7 @@ class ScopeTarget:
     usecase_id: int | None = None
     product_version_id: int | None = None
     environment_id: int | None = None
+    namespace_type: str | None = None
 
 
 @dataclass(frozen=True)

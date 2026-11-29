@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
-import { products, productVersions, regions, sites, usecases, environments as environmentsApi } from "../api/client";
-import type { Environment, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
+import {
+  environments as environmentsApi,
+  fileClusters,
+  namespaces,
+  products,
+  productVersions,
+  regions,
+  sites,
+  usecases,
+} from "../api/client";
+import type { Environment, FileCluster, Namespace, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
 
 export type SelectedNode =
   | { type: "region"; id: number }
   | { type: "site"; id: number; regionId: number }
+  | { type: "cluster"; id: number; siteId: number }
+  | { type: "namespace"; id: number; clusterId: number }
   | { type: "usecase"; id: number }
   | { type: "environment"; id: number }
   | { type: "product"; id: number }
@@ -19,16 +30,31 @@ type TreeNavProps = {
   onAddUseCase: () => void;
   onAddEnvironment: () => void;
   onAddProduct: () => void;
+  onAddCluster: (siteId: number) => void;
+  onAddNamespace: (clusterId: number) => void;
   refreshKey: number;
 };
 
-export function TreeNav({ selected, onSelect, canEdit, onAddRegion, onAddUseCase, onAddEnvironment, onAddProduct, refreshKey }: TreeNavProps) {
+export function TreeNav({
+  selected,
+  onSelect,
+  canEdit,
+  onAddRegion,
+  onAddUseCase,
+  onAddEnvironment,
+  onAddProduct,
+  onAddCluster,
+  onAddNamespace,
+  refreshKey,
+}: TreeNavProps) {
   const [regionList, setRegionList] = useState<Region[]>([]);
   const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
   const [environmentList, setEnvironmentList] = useState<Environment[]>([]);
   const [productList, setProductList] = useState<Product[]>([]);
 
   const [expandedRegions, setExpandedRegions] = useState<Record<number, Site[]>>({});
+  const [expandedSites, setExpandedSites] = useState<Record<number, FileCluster[]>>({});
+  const [expandedClusters, setExpandedClusters] = useState<Record<number, Namespace[]>>({});
   const [expandedProducts, setExpandedProducts] = useState<Record<number, ProductVersion[]>>({});
 
   useEffect(() => {
@@ -37,6 +63,8 @@ export function TreeNav({ selected, onSelect, canEdit, onAddRegion, onAddUseCase
     environmentsApi.list().then(setEnvironmentList).catch(() => setEnvironmentList([]));
     products.list().then(setProductList).catch(() => setProductList([]));
     setExpandedRegions({});
+    setExpandedSites({});
+    setExpandedClusters({});
     setExpandedProducts({});
   }, [refreshKey]);
 
@@ -49,6 +77,28 @@ export function TreeNav({ selected, onSelect, canEdit, onAddRegion, onAddUseCase
     }
     const regionSites = await sites.listByRegion(regionId);
     setExpandedRegions({ ...expandedRegions, [regionId]: regionSites });
+  }
+
+  async function toggleSite(siteId: number) {
+    if (expandedSites[siteId]) {
+      const next = { ...expandedSites };
+      delete next[siteId];
+      setExpandedSites(next);
+      return;
+    }
+    const clusters = await fileClusters.listBySite(siteId);
+    setExpandedSites({ ...expandedSites, [siteId]: clusters });
+  }
+
+  async function toggleCluster(clusterId: number) {
+    if (expandedClusters[clusterId]) {
+      const next = { ...expandedClusters };
+      delete next[clusterId];
+      setExpandedClusters(next);
+      return;
+    }
+    const clusterNamespaces = await namespaces.listByCluster(clusterId);
+    setExpandedClusters({ ...expandedClusters, [clusterId]: clusterNamespaces });
   }
 
   async function toggleProduct(productId: number) {
@@ -84,12 +134,60 @@ export function TreeNav({ selected, onSelect, canEdit, onAddRegion, onAddUseCase
               <div style={{ paddingLeft: "1.25rem" }}>
                 {expandedRegions[region.id].length === 0 && <Muted>no sites</Muted>}
                 {expandedRegions[region.id].map((site) => (
-                  <Row
-                    key={site.id}
-                    label={`${site.code} - ${site.name}`}
-                    selected={isSelected({ type: "site", id: site.id, regionId: region.id })}
-                    onClick={() => onSelect({ type: "site", id: site.id, regionId: region.id })}
-                  />
+                  <div key={site.id}>
+                    <Row
+                      label={`${site.code} - ${site.name}`}
+                      selected={isSelected({ type: "site", id: site.id, regionId: region.id })}
+                      onClick={() => onSelect({ type: "site", id: site.id, regionId: region.id })}
+                      onToggle={() => toggleSite(site.id)}
+                      expanded={!!expandedSites[site.id]}
+                    />
+                    {expandedSites[site.id] && (
+                      <div style={{ paddingLeft: "1.25rem" }}>
+                        {expandedSites[site.id].length === 0 && <Muted>no clusters</Muted>}
+                        {expandedSites[site.id].map((cluster) => (
+                          <div key={cluster.id}>
+                            <Row
+                              label={cluster.name}
+                              selected={isSelected({ type: "cluster", id: cluster.id, siteId: site.id })}
+                              onClick={() => onSelect({ type: "cluster", id: cluster.id, siteId: site.id })}
+                              onToggle={() => toggleCluster(cluster.id)}
+                              expanded={!!expandedClusters[cluster.id]}
+                            />
+                            {expandedClusters[cluster.id] && (
+                              <div style={{ paddingLeft: "1.25rem" }}>
+                                {expandedClusters[cluster.id].length === 0 && <Muted>no namespaces</Muted>}
+                                {expandedClusters[cluster.id].map((ns) => (
+                                  <Row
+                                    key={ns.id}
+                                    label={`${ns.name} (${ns.type})`}
+                                    selected={isSelected({ type: "namespace", id: ns.id, clusterId: cluster.id })}
+                                    onClick={() => onSelect({ type: "namespace", id: ns.id, clusterId: cluster.id })}
+                                  />
+                                ))}
+                                {canEdit && (
+                                  <button
+                                    onClick={() => onAddNamespace(cluster.id)}
+                                    style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", marginTop: "0.2rem" }}
+                                  >
+                                    + Add Namespace
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {canEdit && (
+                          <button
+                            onClick={() => onAddCluster(site.id)}
+                            style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", marginTop: "0.2rem" }}
+                          >
+                            + Add Cluster
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             )}

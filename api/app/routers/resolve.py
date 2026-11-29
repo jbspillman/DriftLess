@@ -8,6 +8,7 @@ from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.models.config_setting import ConfigSetting
 from app.models.config_value import ConfigValue
+from app.models.namespace import NamespaceType
 from app.models.user import User
 from app.schemas.resolve import ResolvedSettingRead
 from app.services.resolution import ScopeTarget, render_template, resolve_setting
@@ -69,6 +70,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
             "usecase_id": cv.usecase_id,
             "product_version_id": cv.product_version_id,
             "environment_id": cv.environment_id,
+            "namespace_type": cv.namespace_type,
             "score": resolved.score,
         }
     return {
@@ -88,6 +90,7 @@ def resolve_single(
     usecase_id: int | None = Query(default=None),
     product_version_id: int | None = Query(default=None),
     environment_id: int | None = Query(default=None),
+    namespace_type: NamespaceType | None = Query(default=None),
     file_cluster: str | None = Query(default=None),
     file_namespace: str | None = Query(default=None),
     file_storage_pool: str | None = Query(default=None),
@@ -106,6 +109,7 @@ def resolve_single(
         usecase_id=usecase_id,
         product_version_id=product_version_id,
         environment_id=environment_id,
+        namespace_type=namespace_type.value if namespace_type else None,
     )
     placeholders = _build_placeholders(file_cluster, file_namespace, file_storage_pool, file_path, file_share_export_name)
     return _resolve_item(db, setting, target, placeholders)
@@ -119,6 +123,7 @@ def resolve_bulk(
     usecase_id: int | None = Query(default=None),
     product_version_id: int | None = Query(default=None),
     environment_id: int | None = Query(default=None),
+    namespace_type: NamespaceType | None = Query(default=None),
     file_cluster: str | None = Query(default=None),
     file_namespace: str | None = Query(default=None),
     file_storage_pool: str | None = Query(default=None),
@@ -134,6 +139,7 @@ def resolve_bulk(
         usecase_id=usecase_id,
         product_version_id=product_version_id,
         environment_id=environment_id,
+        namespace_type=namespace_type.value if namespace_type else None,
     )
     placeholders = _build_placeholders(file_cluster, file_namespace, file_storage_pool, file_path, file_share_export_name)
     return [_resolve_item(db, setting, target, placeholders) for setting in settings]

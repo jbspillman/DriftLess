@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, environments, products, productVersions, regions, resolve, sites, usecases } from "../api/client";
-import type { Environment, Product, ProductVersion, Region, ResolvedSetting, Site, UseCase } from "../api/types";
+import type { Environment, NamespaceType, Product, ProductVersion, Region, ResolvedSetting, Site, UseCase } from "../api/types";
 
 function useList<T>(loader: () => Promise<T[]>, deps: unknown[] = []): T[] {
   const [items, setItems] = useState<T[]>([]);
@@ -23,6 +23,7 @@ export function ResolveLookup() {
   const [productId, setProductId] = useState<string>("");
   const [versionId, setVersionId] = useState<string>("");
   const [environmentId, setEnvironmentId] = useState<string>("");
+  const [namespaceType, setNamespaceType] = useState<"" | NamespaceType>("");
 
   const [fileCluster, setFileCluster] = useState("");
   const [fileNamespace, setFileNamespace] = useState("");
@@ -69,6 +70,7 @@ export function ResolveLookup() {
         usecase_id: usecaseId ? Number(usecaseId) : undefined,
         product_version_id: versionId ? Number(versionId) : undefined,
         environment_id: environmentId ? Number(environmentId) : undefined,
+        namespace_type: namespaceType || undefined,
         file_cluster: fileCluster,
         file_namespace: fileNamespace,
         file_storage_pool: fileStoragePool,
@@ -157,6 +159,18 @@ export function ResolveLookup() {
                 {e.name}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          Namespace Type
+          <select
+            value={namespaceType}
+            onChange={(e) => setNamespaceType(e.target.value as "" | NamespaceType)}
+            style={selectStyle}
+          >
+            <option value="">(any)</option>
+            <option value="admin">Admin</option>
+            <option value="data">Data</option>
           </select>
         </label>
       </div>

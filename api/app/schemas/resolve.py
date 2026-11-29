@@ -9,6 +9,7 @@ class MatchedScope(BaseModel):
     usecase_id: int | None
     product_version_id: int | None
     environment_id: int | None
+    namespace_type: str | None
     score: int
 
 

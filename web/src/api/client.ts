@@ -3,6 +3,9 @@ import type {
   ConfigValue,
   CurrentUser,
   Environment,
+  FileCluster,
+  Namespace,
+  NamespaceType,
   Product,
   ProductVersion,
   Region,
@@ -97,6 +100,24 @@ export const productVersions = {
   remove: (id: number) => del(`/api/product-versions/${id}`),
 };
 
+export const fileClusters = {
+  listBySite: (siteId: number) => get<FileCluster[]>(`/api/sites/${siteId}/clusters`),
+  create: (siteId: number, data: { name: string; product_version_id: number; environment_id: number }) =>
+    post<FileCluster>(`/api/sites/${siteId}/clusters`, data),
+  update: (id: number, data: Partial<{ name: string; product_version_id: number; environment_id: number }>) =>
+    put<FileCluster>(`/api/clusters/${id}`, data),
+  remove: (id: number) => del(`/api/clusters/${id}`),
+};
+
+export const namespaces = {
+  listByCluster: (clusterId: number) => get<Namespace[]>(`/api/clusters/${clusterId}/namespaces`),
+  create: (clusterId: number, data: { name: string; type: NamespaceType; usecase_id?: number | null }) =>
+    post<Namespace>(`/api/clusters/${clusterId}/namespaces`, data),
+  update: (id: number, data: Partial<{ name: string; type: NamespaceType; usecase_id: number | null }>) =>
+    put<Namespace>(`/api/namespaces/${id}`, data),
+  remove: (id: number) => del(`/api/namespaces/${id}`),
+};
+
 export const configSettings = {
   list: (filters?: { product_id?: number; resource_level?: string; has_api?: boolean }) => {
     const params = new URLSearchParams();
@@ -121,6 +142,7 @@ export const configValues = {
     usecase_id?: number | null;
     product_version_id?: number | null;
     environment_id?: number | null;
+    namespace_type?: NamespaceType | null;
     value: unknown;
     notes?: string | null;
   }) => post<ConfigValue>("/api/values", data),
@@ -135,6 +157,7 @@ export const resolve = {
     usecase_id?: number;
     product_version_id?: number;
     environment_id?: number;
+    namespace_type?: NamespaceType;
     file_cluster?: string;
     file_namespace?: string;
     file_storage_pool?: string;

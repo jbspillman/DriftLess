@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { ApiError } from "../api/client";
-import type { DataType, ResourceLevel } from "../api/types";
+import { useEffect, useState } from "react";
+import { ApiError, environments, productVersions, products, usecases } from "../api/client";
+import type { DataType, Environment, NamespaceType, Product, ProductVersion, ResourceLevel, UseCase } from "../api/types";
 
 export function AddCodeNameForm({
   title,
@@ -73,6 +73,160 @@ export function AddVersionForm({
       <label>
         Version
         <input value={version} onChange={(e) => setVersion(e.target.value)} required style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function AddClusterForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { name: string; product_version_id: number; environment_id: number }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [productId, setProductId] = useState("");
+  const [versionId, setVersionId] = useState("");
+  const [environmentId, setEnvironmentId] = useState("");
+  const [productList, setProductList] = useState<Product[]>([]);
+  const [versionList, setVersionList] = useState<ProductVersion[]>([]);
+  const [environmentList, setEnvironmentList] = useState<Environment[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    products.list().then(setProductList).catch(() => setProductList([]));
+    environments.list().then(setEnvironmentList).catch(() => setEnvironmentList([]));
+  }, []);
+
+  useEffect(() => {
+    if (!productId) {
+      setVersionList([]);
+      setVersionId("");
+      return;
+    }
+    productVersions.listByProduct(Number(productId)).then(setVersionList).catch(() => setVersionList([]));
+  }, [productId]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await onAdd({ name, product_version_id: Number(versionId), environment_id: Number(environmentId) });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 400 }}>
+      <h2>Add File Cluster</h2>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} />
+      </label>
+      <label>
+        Product
+        <select value={productId} onChange={(e) => setProductId(e.target.value)} required style={inputStyle}>
+          <option value="">(select)</option>
+          {productList.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Version
+        <select value={versionId} onChange={(e) => setVersionId(e.target.value)} required disabled={!productId} style={inputStyle}>
+          <option value="">(select)</option>
+          {versionList.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.version}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Environment
+        <select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)} required style={inputStyle}>
+          <option value="">(select)</option>
+          {environmentList.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function AddNamespaceForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { name: string; type: NamespaceType; usecase_id?: number | null }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [type, setType] = useState<NamespaceType>("data");
+  const [usecaseId, setUsecaseId] = useState("");
+  const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await onAdd({ name, type, usecase_id: usecaseId ? Number(usecaseId) : null });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 400 }}>
+      <h2>Add Namespace</h2>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} />
+      </label>
+      <label>
+        Type
+        <select value={type} onChange={(e) => setType(e.target.value as NamespaceType)} style={inputStyle}>
+          <option value="admin">Admin</option>
+          <option value="data">Data</option>
+        </select>
+      </label>
+      <label>
+        UseCase / Pattern (optional - usually set for Data namespaces)
+        <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={inputStyle}>
+          <option value="">(none)</option>
+          {usecaseList.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
       </label>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { environments, products, productVersions, regions, sites, usecases } from "../api/client";
-import type { Environment, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
-import { AddCodeNameForm, AddVersionForm } from "./AddForms";
+import { environments, fileClusters, namespaces, products, productVersions, regions, sites, usecases } from "../api/client";
+import type { Environment, FileCluster, Namespace, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
+import { AddClusterForm, AddCodeNameForm, AddNamespaceForm, AddVersionForm } from "./AddForms";
 import { CodeNameForm } from "./CodeNameForm";
 import { SettingsForProductPanel } from "./SettingsForProductPanel";
 import { TreeNav, type SelectedNode } from "./TreeNav";
@@ -12,7 +12,9 @@ type AddMode =
   | { type: "environment" }
   | { type: "product" }
   | { type: "site"; regionId: number }
-  | { type: "version"; productId: number };
+  | { type: "version"; productId: number }
+  | { type: "cluster"; siteId: number }
+  | { type: "namespace"; clusterId: number };
 
 export function ManageView({ canEdit }: { canEdit: boolean }) {
   const [selected, setSelected] = useState<SelectedNode | null>(null);
@@ -36,6 +38,8 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         onAddUseCase={() => setAddMode({ type: "usecase" })}
         onAddEnvironment={() => setAddMode({ type: "environment" })}
         onAddProduct={() => setAddMode({ type: "product" })}
+        onAddCluster={(siteId) => setAddMode({ type: "cluster", siteId })}
+        onAddNamespace={(clusterId) => setAddMode({ type: "namespace", clusterId })}
         refreshKey={refreshKey}
       />
       <div style={{ flex: 1 }}>
@@ -110,6 +114,28 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
             }}
           />
         )}
+        {addMode?.type === "cluster" && (
+          <AddClusterForm
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await fileClusters.create(addMode.siteId, data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "cluster", id: created.id, siteId: addMode.siteId });
+            }}
+          />
+        )}
+        {addMode?.type === "namespace" && (
+          <AddNamespaceForm
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await namespaces.create(addMode.clusterId, data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "namespace", id: created.id, clusterId: addMode.clusterId });
+            }}
+          />
+        )}
 
         {!addMode && selected?.type === "region" && (
           <RegionDetail
@@ -121,7 +147,25 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
           />
         )}
         {!addMode && selected?.type === "site" && (
-          <SiteDetail siteId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+          <SiteDetail
+            siteId={selected.id}
+            canEdit={canEdit}
+            onChanged={bump}
+            onDeleted={() => setSelected(null)}
+            onAddCluster={() => setAddMode({ type: "cluster", siteId: selected.id })}
+          />
+        )}
+        {!addMode && selected?.type === "cluster" && (
+          <ClusterDetail
+            clusterId={selected.id}
+            canEdit={canEdit}
+            onChanged={bump}
+            onDeleted={() => setSelected(null)}
+            onAddNamespace={() => setAddMode({ type: "namespace", clusterId: selected.id })}
+          />
+        )}
+        {!addMode && selected?.type === "namespace" && (
+          <NamespaceDetail namespaceId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
         )}
         {!addMode && selected?.type === "usecase" && (
           <UseCaseDetail usecaseId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
@@ -189,11 +233,13 @@ function SiteDetail({
   canEdit,
   onChanged,
   onDeleted,
+  onAddCluster,
 }: {
   siteId: number;
   canEdit: boolean;
   onChanged: () => void;
   onDeleted: () => void;
+  onAddCluster: () => void;
 }) {
   const site = useLoaded<Site>(async () => {
     const regionList = await regions.list();
@@ -219,6 +265,7 @@ function SiteDetail({
         onChanged();
         onDeleted();
       }}
+      extraActions={canEdit ? <button onClick={onAddCluster}>+ Add File Cluster at this Site</button> : undefined}
     />
   );
 }
@@ -360,6 +407,162 @@ function VersionDetail({
     </div>
   );
 }
+
+function ClusterDetail({
+  clusterId,
+  canEdit,
+  onChanged,
+  onDeleted,
+  onAddNamespace,
+}: {
+  clusterId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+  onAddNamespace: () => void;
+}) {
+  const cluster = useLoaded<FileCluster>(async () => {
+    const siteList = await siteListAcrossRegions();
+    for (const site of siteList) {
+      const clusters = await fileClusters.listBySite(site.id);
+      const found = clusters.find((c) => c.id === clusterId);
+      if (found) return found;
+    }
+    return undefined;
+  }, [clusterId]);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cluster) setName(cluster.name);
+  }, [cluster]);
+
+  if (!cluster) return null;
+
+  async function handleSave() {
+    try {
+      await fileClusters.update(clusterId, { name });
+      onChanged();
+    } catch {
+      setError("Save failed");
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this cluster? Its namespaces will be orphaned.")) return;
+    try {
+      await fileClusters.remove(clusterId);
+      onChanged();
+      onDeleted();
+    } catch {
+      setError("Delete failed");
+    }
+  }
+
+  return (
+    <div>
+      <h2>File Cluster</h2>
+      <label>
+        Name
+        <input value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {canEdit && (
+        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+          <button onClick={handleSave}>Save</button>
+          <button onClick={handleDelete} style={{ color: "crimson" }}>
+            Delete
+          </button>
+          <button onClick={onAddNamespace}>+ Add Namespace</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NamespaceDetail({
+  namespaceId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  namespaceId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const namespace = useLoaded<Namespace>(async () => {
+    const siteList = await siteListAcrossRegions();
+    for (const site of siteList) {
+      const clusters = await fileClusters.listBySite(site.id);
+      for (const cluster of clusters) {
+        const nsList = await namespaces.listByCluster(cluster.id);
+        const found = nsList.find((n) => n.id === namespaceId);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  }, [namespaceId]);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (namespace) setName(namespace.name);
+  }, [namespace]);
+
+  if (!namespace) return null;
+
+  async function handleSave() {
+    try {
+      await namespaces.update(namespaceId, { name });
+      onChanged();
+    } catch {
+      setError("Save failed");
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this namespace?")) return;
+    try {
+      await namespaces.remove(namespaceId);
+      onChanged();
+      onDeleted();
+    } catch {
+      setError("Delete failed");
+    }
+  }
+
+  return (
+    <div>
+      <h2>Namespace</h2>
+      <p style={{ color: "#666" }}>
+        Type: <strong>{namespace.type}</strong>
+        {namespace.usecase_id ? ` · UseCase #${namespace.usecase_id}` : ""}
+      </p>
+      <label>
+        Name
+        <input value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {canEdit && (
+        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+          <button onClick={handleSave}>Save</button>
+          <button onClick={handleDelete} style={{ color: "crimson" }}>
+            Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+async function siteListAcrossRegions(): Promise<Site[]> {
+  const regionList = await regions.list();
+  const siteLists = await Promise.all(regionList.map((r) => sites.listByRegion(r.id)));
+  return siteLists.flat();
+}
+
+const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
 
 function useLoaded<T>(loader: () => Promise<T | undefined>, deps: unknown[]): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);

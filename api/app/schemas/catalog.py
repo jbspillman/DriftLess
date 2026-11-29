@@ -100,3 +100,24 @@ class ProductVersionRead(BaseModel):
     id: int
     product_id: int
     version: str
+
+
+class FileClusterCreate(BaseModel):
+    name: str
+    product_version_id: int
+    environment_id: int
+
+
+class FileClusterUpdate(BaseModel):
+    name: str | None = None
+    product_version_id: int | None = None
+    environment_id: int | None = None
+
+
+class FileClusterRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    site_id: int
+    product_version_id: int
+    environment_id: int

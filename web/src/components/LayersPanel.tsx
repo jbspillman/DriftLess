@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { ApiError, configValues, environments as environmentsApi, productVersions, regions, sites, usecases } from "../api/client";
-import type { ConfigSetting, ConfigValue, Environment, ProductVersion, Region, Site, UseCase } from "../api/types";
+import type { ConfigSetting, ConfigValue, Environment, NamespaceType, ProductVersion, Region, Site, UseCase } from "../api/types";
 
 function scopeSummary(cv: ConfigValue, lookups: Lookups): string {
   const parts: string[] = [];
+  if (cv.namespace_type) parts.push(`Namespace=${cv.namespace_type}`);
   if (cv.region_id) parts.push(`Region=${lookups.regions.find((r) => r.id === cv.region_id)?.code ?? cv.region_id}`);
   if (cv.site_id) parts.push(`Site=${lookups.sites.find((s) => s.id === cv.site_id)?.code ?? cv.site_id}`);
   if (cv.usecase_id) parts.push(`UseCase=${lookups.usecases.find((u) => u.id === cv.usecase_id)?.code ?? cv.usecase_id}`);
@@ -131,6 +132,7 @@ function AddLayerForm({
   const [usecaseId, setUsecaseId] = useState("");
   const [versionId, setVersionId] = useState("");
   const [environmentId, setEnvironmentId] = useState("");
+  const [namespaceType, setNamespaceType] = useState<"" | NamespaceType>("");
   const [value, setValue] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +157,7 @@ function AddLayerForm({
         usecase_id: usecaseId ? Number(usecaseId) : null,
         product_version_id: versionId ? Number(versionId) : null,
         environment_id: environmentId ? Number(environmentId) : null,
+        namespace_type: namespaceType || null,
         value: parseValue(),
         notes: notes || null,
       });
@@ -170,6 +173,14 @@ function AddLayerForm({
         Leave any dimension blank to mean "applies regardless" at that level - leave all blank for a global default.
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.5rem" }}>
+        <label>
+          Namespace type
+          <select value={namespaceType} onChange={(e) => setNamespaceType(e.target.value as "" | NamespaceType)} style={inputStyle}>
+            <option value="">(any)</option>
+            <option value="admin">admin</option>
+            <option value="data">data</option>
+          </select>
+        </label>
         <ScopeSelect label="Region" value={regionId} onChange={setRegionId} options={lookups.regions.map((r) => [r.id, r.code])} />
         <ScopeSelect label="Site" value={siteId} onChange={setSiteId} options={filteredSites.map((s) => [s.id, s.code])} />
         <ScopeSelect label="UseCase" value={usecaseId} onChange={setUsecaseId} options={lookups.usecases.map((u) => [u.id, u.code])} />

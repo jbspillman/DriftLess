@@ -65,6 +65,11 @@ npm run dev
 
 Runs on `http://localhost:5173`. Copy `.env.example` to `.env` to point it at a non-default API URL.
 
+**Important:** use `localhost` (not `127.0.0.1`) for both the frontend and `VITE_API_BASE` - browsers
+treat those as different *sites*, so the session cookie set on login gets silently dropped by
+`SameSite=Lax` on the next request if the two don't match (surfaces as "Not authenticated" right
+after a successful login).
+
 ## Status
 
 Early scaffold. See task list / `docs/architecture.md` for the phased build-out plan (catalog CRUD → config settings catalog → layered resolution engine → auth → audit → frontend UI → polish).

@@ -3,6 +3,11 @@ import { useAuth } from "../context/AuthContext";
 import { ManageView } from "./ManageView";
 import { ResolveLookup } from "./ResolveLookup";
 
+// Edit this to change the subtitle shown under the DriftLess title.
+const APP_TAGLINE = "Layered configuration standards for NetApp ONTAP / Dell OneFS.";
+
+const PAGE_SIDE_PADDING = "16px";
+
 export function AppShell() {
   const { user, logout } = useAuth();
   const [tab, setTab] = useState<"lookup" | "manage">("lookup");
@@ -10,11 +15,11 @@ export function AppShell() {
   if (!user) return null;
 
   return (
-    <div style={{ fontFamily: "sans-serif", maxWidth: 1100, margin: "0 auto", padding: "1.5rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "1rem" }}>
+    <div style={{ fontFamily: "sans-serif", padding: `1.5rem ${PAGE_SIDE_PADDING}` }}>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>DriftLess</h1>
-          <p style={{ margin: 0, color: "#666" }}>Layered configuration standards for NetApp ONTAP / Dell OneFS.</p>
+          <h1 style={{ margin: 0, lineHeight: 1.2 }}>DriftLess</h1>
+          <p style={{ margin: "0.25rem 0 0", color: "#666" }}>{APP_TAGLINE}</p>
         </div>
         <div style={{ textAlign: "right" }}>
           <div>
@@ -31,7 +36,7 @@ export function AppShell() {
               {user.is_admin ? "admin" : "read-only"}
             </span>
           </div>
-          <button onClick={() => logout()} style={{ marginTop: "0.25rem" }}>
+          <button onClick={() => logout()} style={{ marginTop: "0.4rem" }}>
             Log out
           </button>
         </div>

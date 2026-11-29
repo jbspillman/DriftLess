@@ -33,9 +33,14 @@ Independent scope-dimension catalogs:
 
 Explicitly **not** supported: matching/overriding based on parsing or pattern-matching the actual Namespace *name* (e.g. regex on name suffixes). That was considered and rejected — naming conventions are fragile and already a separate, evolving problem outside DriftLess. If a true exception is ever needed, the escape hatch is an explicit override tied to one literal, named instance — never a pattern.
 
+**FileCluster** — a real (or planned) cluster, belongs to a Site: `name`, `site_id`, `product_version_id`, `environment_id`.
+
+**Namespace** — a NetApp SVM / OneFS Access Zone, belongs to a FileCluster: `name`, `type` (`admin` | `data`), `usecase_id` (nullable — Admin namespaces often won't have one; Data namespaces are usually planned per UseCase up front, though more get added later as needed). Admin namespaces carry cluster-wide settings (base/global, sometimes region/site/usecase-specific too); Data namespaces are the customer-facing NFS/SMB access points. Both are independently layerable.
+
 **ConfigValue** — the layered assignment (the actual policy):
 - FK to `ConfigSetting`
 - Nullable scope FKs: `region_id`, `site_id`, `usecase_id`, `product_version_id`, `environment_id` (null = wildcard at that dimension)
+- `namespace_type` (`admin` | `data`, nullable) — not a FK, a classification filter, same null-is-wildcard semantics as the others
 - `value` (validated against the setting's `data_type`)
 - `created_by` / `created_at` / `updated_by` / `updated_at`
 
@@ -46,6 +51,7 @@ Given a target scope and a setting: collect every `ConfigValue` for that setting
 ```
 Environment       1000
 ProductVersion      100
+NamespaceType        20
 UseCase              10
 Site                  5
 Region                1
