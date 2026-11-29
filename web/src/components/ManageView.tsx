@@ -107,10 +107,10 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
           <AddVersionForm
             onCancel={() => setAddMode(null)}
             onAdd={async (data) => {
-              const created = await productVersions.create(addMode.productId, data);
+              await productVersions.create(addMode.productId, data);
               bump();
               setAddMode(null);
-              setSelected({ type: "version", id: created.id, productId: addMode.productId });
+              setSelected({ type: "product", id: addMode.productId });
             }}
           />
         )}
@@ -181,9 +181,6 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
             onDeleted={() => setSelected(null)}
             onAddVersion={() => setAddMode({ type: "version", productId: selected.id })}
           />
-        )}
-        {!addMode && selected?.type === "version" && (
-          <VersionDetail versionId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
         )}
         {!addMode && selected?.type === "settings-for-product" && (
           <SettingsForProductPanel productId={selected.productId} canEdit={canEdit} />
@@ -346,6 +343,29 @@ function ProductDetail({
   onAddVersion: () => void;
 }) {
   const product = useLoaded<Product>(() => products.list().then((list) => list.find((p) => p.id === productId)!), [productId]);
+  const [versions, setVersions] = useState<ProductVersion[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refreshVersions() {
+    const list = await productVersions.listByProduct(productId);
+    setVersions(list);
+  }
+
+  useEffect(() => {
+    refreshVersions().catch(() => setVersions([]));
+  }, [productId]);
+
+  async function handleDeleteVersion(versionId: number) {
+    if (!window.confirm("Delete this version?")) return;
+    try {
+      await productVersions.remove(versionId);
+      await refreshVersions();
+      onChanged();
+    } catch {
+      setError("Delete failed - it may still be referenced by a File Cluster or layered override.");
+    }
+  }
+
   if (!product) return null;
   return (
     <CodeNameForm
@@ -361,50 +381,40 @@ function ProductDetail({
         onChanged();
         onDeleted();
       }}
-      extraActions={canEdit ? <button onClick={onAddVersion}>+ Add Version</button> : undefined}
+      extraActions={
+        <div style={{ marginTop: "1rem" }}>
+          <h3 style={{ margin: "0 0 0.4rem" }}>Versions</h3>
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {versions.map((v) => (
+              <li
+                key={v.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "0.2rem 0",
+                  fontFamily: "monospace",
+                }}
+              >
+                {v.version}
+                {canEdit && (
+                  <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
+                    Remove
+                  </button>
+                )}
+              </li>
+            ))}
+            {versions.length === 0 && <li style={{ color: "#999" }}>No versions yet.</li>}
+          </ul>
+          {error && <p style={{ color: "crimson" }}>{error}</p>}
+          {canEdit && (
+            <button onClick={onAddVersion} style={{ marginTop: "0.5rem" }}>
+              + Add Version
+            </button>
+          )}
+        </div>
+      }
     />
-  );
-}
-
-function VersionDetail({
-  versionId,
-  canEdit,
-  onChanged,
-  onDeleted,
-}: {
-  versionId: number;
-  canEdit: boolean;
-  onChanged: () => void;
-  onDeleted: () => void;
-}) {
-  const version = useLoaded<ProductVersion>(async () => {
-    const productList = await products.list();
-    for (const product of productList) {
-      const versions = await productVersions.listByProduct(product.id);
-      const found = versions.find((v) => v.id === versionId);
-      if (found) return found;
-    }
-    return undefined;
-  }, [versionId]);
-  if (!version) return null;
-  return (
-    <div>
-      <h2>Product Version</h2>
-      <p style={{ fontFamily: "monospace" }}>{version.version}</p>
-      {canEdit && (
-        <button
-          onClick={async () => {
-            if (!window.confirm("Delete this version?")) return;
-            await productVersions.remove(versionId);
-            onChanged();
-            onDeleted();
-          }}
-          style={{ color: "crimson" }}
-        >
-          Delete
-        </button>
-      )}
-    </div>
   );
 }
 

@@ -1,15 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  environments as environmentsApi,
-  fileClusters,
-  namespaces,
-  products,
-  productVersions,
-  regions,
-  sites,
-  usecases,
-} from "../api/client";
-import type { Environment, FileCluster, Namespace, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
+import { environments as environmentsApi, fileClusters, namespaces, products, regions, sites, usecases } from "../api/client";
+import type { Environment, FileCluster, Namespace, Product, Region, Site, UseCase } from "../api/types";
 
 export type SelectedNode =
   | { type: "region"; id: number }
@@ -19,7 +10,6 @@ export type SelectedNode =
   | { type: "usecase"; id: number }
   | { type: "environment"; id: number }
   | { type: "product"; id: number }
-  | { type: "version"; id: number; productId: number }
   | { type: "settings-for-product"; productId: number };
 
 type TreeNavProps = {
@@ -72,7 +62,6 @@ export function TreeNav({
   const [expandedRegions, setExpandedRegions] = useState<Record<number, Site[]>>({});
   const [expandedSites, setExpandedSites] = useState<Record<number, FileCluster[]>>({});
   const [expandedClusters, setExpandedClusters] = useState<Record<number, Namespace[]>>({});
-  const [expandedProducts, setExpandedProducts] = useState<Record<number, ProductVersion[]>>({});
 
   useEffect(() => {
     regions.list().then(setRegionList).catch(() => setRegionList([]));
@@ -88,7 +77,6 @@ export function TreeNav({
     refreshExpandedMap(expandedRegions, (id) => sites.listByRegion(id), setExpandedRegions);
     refreshExpandedMap(expandedSites, (id) => fileClusters.listBySite(id), setExpandedSites);
     refreshExpandedMap(expandedClusters, (id) => namespaces.listByCluster(id), setExpandedClusters);
-    refreshExpandedMap(expandedProducts, (id) => productVersions.listByProduct(id), setExpandedProducts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
@@ -123,17 +111,6 @@ export function TreeNav({
     }
     const clusterNamespaces = await namespaces.listByCluster(clusterId);
     setExpandedClusters({ ...expandedClusters, [clusterId]: clusterNamespaces });
-  }
-
-  async function toggleProduct(productId: number) {
-    if (expandedProducts[productId]) {
-      const next = { ...expandedProducts };
-      delete next[productId];
-      setExpandedProducts(next);
-      return;
-    }
-    const versions = await productVersions.listByProduct(productId);
-    setExpandedProducts({ ...expandedProducts, [productId]: versions });
   }
 
   const isSelected = (node: SelectedNode) =>
@@ -243,26 +220,14 @@ export function TreeNav({
               label={`${product.code} - ${product.name}`}
               selected={isSelected({ type: "product", id: product.id })}
               onClick={() => onSelect({ type: "product", id: product.id })}
-              onToggle={() => toggleProduct(product.id)}
-              expanded={!!expandedProducts[product.id]}
             />
-            {expandedProducts[product.id] && (
-              <Indent>
-                {expandedProducts[product.id].map((version) => (
-                  <Row
-                    key={version.id}
-                    label={version.version}
-                    selected={isSelected({ type: "version", id: version.id, productId: product.id })}
-                    onClick={() => onSelect({ type: "version", id: version.id, productId: product.id })}
-                  />
-                ))}
-                <Row
-                  label="settings..."
-                  selected={selected?.type === "settings-for-product" && selected.productId === product.id}
-                  onClick={() => onSelect({ type: "settings-for-product", productId: product.id })}
-                />
-              </Indent>
-            )}
+            <Indent>
+              <Row
+                label="settings..."
+                selected={selected?.type === "settings-for-product" && selected.productId === product.id}
+                onClick={() => onSelect({ type: "settings-for-product", productId: product.id })}
+              />
+            </Indent>
           </div>
         ))}
       </Section>
