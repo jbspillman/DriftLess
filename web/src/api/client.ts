@@ -98,6 +98,10 @@ export const productVersions = {
   create: (productId: number, data: { version: string }) =>
     post<ProductVersion>(`/api/products/${productId}/versions`, data),
   remove: (id: number) => del(`/api/product-versions/${id}`),
+  copyOverridesTo: (sourceVersionId: number, targetVersionId: number) =>
+    post<{ copied: number; skipped: number }>(`/api/product-versions/${sourceVersionId}/copy-overrides-to`, {
+      target_version_id: targetVersionId,
+    }),
 };
 
 export const fileClusters = {

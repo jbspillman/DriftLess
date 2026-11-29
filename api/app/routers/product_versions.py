@@ -6,8 +6,15 @@ from app.core.audit import emit_audit_event, serialize_model
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Product, ProductVersion
+from app.models.config_value import ConfigValue
 from app.models.user import User
-from app.schemas.catalog import ProductVersionCreate, ProductVersionRead, ProductVersionUpdate
+from app.schemas.catalog import (
+    CopyVersionOverridesRequest,
+    CopyVersionOverridesResult,
+    ProductVersionCreate,
+    ProductVersionRead,
+    ProductVersionUpdate,
+)
 
 router = APIRouter(tags=["product-versions"])
 
@@ -96,3 +103,65 @@ def delete_version(
     db.delete(version)
     db.commit()
     emit_audit_event(action="delete", entity="product-versions", entity_id=version_id, actor=current_user.username, before=before)
+
+
+@router.post("/api/product-versions/{version_id}/copy-overrides-to", response_model=CopyVersionOverridesResult)
+def copy_overrides_to(
+    version_id: int,
+    payload: CopyVersionOverridesRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+) -> dict:
+    """Copies ConfigValues specifically scoped to this version onto another
+    version of the same product. Overrides with product_version_id=null
+    (applying regardless of version via the normal layered resolution)
+    are intentionally NOT copied - they already apply to the target
+    version without any action needed.
+    """
+    source = _get_version_or_404(version_id, db)
+    target = _get_version_or_404(payload.target_version_id, db)
+    if source.id == target.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Source and target version must be different")
+    if source.product_id != target.product_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Source and target version must belong to the same product"
+        )
+
+    source_values = db.scalars(select(ConfigValue).where(ConfigValue.product_version_id == source.id)).all()
+    copied = 0
+    skipped = 0
+    for cv in source_values:
+        duplicate = db.scalars(
+            select(ConfigValue).where(
+                ConfigValue.setting_id == cv.setting_id,
+                ConfigValue.region_id == cv.region_id,
+                ConfigValue.site_id == cv.site_id,
+                ConfigValue.usecase_id == cv.usecase_id,
+                ConfigValue.product_version_id == target.id,
+                ConfigValue.environment_id == cv.environment_id,
+                ConfigValue.namespace_type == cv.namespace_type,
+            )
+        ).first()
+        if duplicate is not None:
+            skipped += 1
+            continue
+        new_cv = ConfigValue(
+            setting_id=cv.setting_id,
+            region_id=cv.region_id,
+            site_id=cv.site_id,
+            usecase_id=cv.usecase_id,
+            product_version_id=target.id,
+            environment_id=cv.environment_id,
+            namespace_type=cv.namespace_type,
+            value=cv.value,
+            notes=cv.notes,
+            created_by=current_user.username,
+        )
+        db.add(new_cv)
+        db.flush()
+        emit_audit_event(
+            action="create", entity="config-values", entity_id=new_cv.id, actor=current_user.username, after=serialize_model(new_cv)
+        )
+        copied += 1
+    db.commit()
+    return {"copied": copied, "skipped": skipped}

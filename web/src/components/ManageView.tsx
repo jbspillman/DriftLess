@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { environments, fileClusters, namespaces, products, productVersions, regions, sites, usecases } from "../api/client";
+import { ApiError, environments, fileClusters, namespaces, products, productVersions, regions, sites, usecases } from "../api/client";
 import type { Environment, FileCluster, Namespace, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
 import { AddClusterForm, AddCodeNameForm, AddNamespaceForm, AddVersionForm } from "./AddForms";
 import { CodeNameForm } from "./CodeNameForm";
@@ -345,6 +345,8 @@ function ProductDetail({
   const product = useLoaded<Product>(() => products.list().then((list) => list.find((p) => p.id === productId)!), [productId]);
   const [versions, setVersions] = useState<ProductVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [copyTargets, setCopyTargets] = useState<Record<number, string>>({});
+  const [copyStatus, setCopyStatus] = useState<Record<number, string>>({});
 
   async function refreshVersions() {
     const list = await productVersions.listByProduct(productId);
@@ -363,6 +365,21 @@ function ProductDetail({
       onChanged();
     } catch {
       setError("Delete failed - it may still be referenced by a File Cluster or layered override.");
+    }
+  }
+
+  async function handleCopy(sourceId: number) {
+    const targetId = Number(copyTargets[sourceId]);
+    if (!targetId) return;
+    setCopyStatus((prev) => ({ ...prev, [sourceId]: "Copying..." }));
+    try {
+      const result = await productVersions.copyOverridesTo(sourceId, targetId);
+      setCopyStatus((prev) => ({
+        ...prev,
+        [sourceId]: `Copied ${result.copied}${result.skipped ? `, skipped ${result.skipped} already there` : ""}.`,
+      }));
+    } catch (err) {
+      setCopyStatus((prev) => ({ ...prev, [sourceId]: err instanceof ApiError ? err.message : "Copy failed." }));
     }
   }
 
@@ -386,21 +403,37 @@ function ProductDetail({
           <h3 style={{ margin: "0 0 0.4rem" }}>Versions</h3>
           <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
             {versions.map((v) => (
-              <li
-                key={v.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "0.2rem 0",
-                  fontFamily: "monospace",
-                }}
-              >
-                {v.version}
-                {canEdit && (
-                  <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
-                    Remove
-                  </button>
+              <li key={v.id} style={{ padding: "0.3rem 0", borderBottom: "1px solid #f0f0f0" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontFamily: "monospace" }}>
+                  {v.version}
+                  {canEdit && (
+                    <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+                {canEdit && versions.length > 1 && (
+                  <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", marginTop: "0.25rem", fontSize: "0.8rem" }}>
+                    <span style={{ color: "#666" }}>Copy version-specific overrides to</span>
+                    <select
+                      value={copyTargets[v.id] ?? ""}
+                      onChange={(e) => setCopyTargets((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      <option value="">(choose version)</option>
+                      {versions
+                        .filter((other) => other.id !== v.id)
+                        .map((other) => (
+                          <option key={other.id} value={other.id}>
+                            {other.version}
+                          </option>
+                        ))}
+                    </select>
+                    <button onClick={() => handleCopy(v.id)} disabled={!copyTargets[v.id]} style={{ fontSize: "0.8rem" }}>
+                      Copy
+                    </button>
+                    {copyStatus[v.id] && <span style={{ color: "#666" }}>{copyStatus[v.id]}</span>}
+                  </div>
                 )}
               </li>
             ))}

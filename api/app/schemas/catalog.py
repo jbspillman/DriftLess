@@ -102,6 +102,15 @@ class ProductVersionRead(BaseModel):
     version: str
 
 
+class CopyVersionOverridesRequest(BaseModel):
+    target_version_id: int
+
+
+class CopyVersionOverridesResult(BaseModel):
+    copied: int
+    skipped: int
+
+
 class FileClusterCreate(BaseModel):
     name: str
     product_version_id: int
