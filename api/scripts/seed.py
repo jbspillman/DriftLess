@@ -76,13 +76,20 @@ ONTAP_CONFIG_SETTINGS = [
     {
         "key": "cluster.security.login_banner_text",
         "display_name": "Login Banner Text",
-        "description": "Text shown at login (CLI and REST). Verified: /security/login/messages, field `banner`.",
+        "description": (
+            "Text shown at login. Verified live against an ONTAP 9.10 simulator: GET works filtered "
+            "by scope with no lookup needed, but the record's own UUID (NOT the cluster's UUID - they "
+            "are different objects) is required to PATCH it, so a real caller must GET first to find "
+            "that UUID before it can set this. {login_message_uuid} is deliberately not one of the "
+            "standard placeholders - resolving api_set_template for this setting will correctly report "
+            "a render_error rather than pretend a single templated call can cover a two-step operation."
+        ),
         "data_type": "string",
         "resource_level": "cluster",
-        "api_get_template": {"method": "GET", "path": "/api/security/login/messages/{file_cluster}"},
+        "api_get_template": {"method": "GET", "path": "/api/security/login/messages?scope=cluster&fields=banner"},
         "api_set_template": {
             "method": "PATCH",
-            "path": "/api/security/login/messages/{file_cluster}",
+            "path": "/api/security/login/messages/{login_message_uuid}",
             "body": {"banner": "{value}"},
         },
         "cli_get_template": "security login banner show",
