@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.routers.catalog import environments_router, products_router, regions_router, usecases_router
+from app.routers.config_settings import router as config_settings_router
 from app.routers.product_versions import router as product_versions_router
 from app.routers.sites import router as sites_router
 
@@ -22,6 +23,7 @@ app.include_router(usecases_router)
 app.include_router(environments_router)
 app.include_router(products_router)
 app.include_router(product_versions_router)
+app.include_router(config_settings_router)
 
 
 @app.get("/health")

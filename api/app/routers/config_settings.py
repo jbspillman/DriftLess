@@ -1,0 +1,72 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.db import get_db
+from app.models.catalog import Product
+from app.models.config_setting import ConfigSetting, ResourceLevel
+from app.schemas.config_setting import ConfigSettingCreate, ConfigSettingRead, ConfigSettingUpdate
+
+router = APIRouter(prefix="/api/settings", tags=["config-settings"])
+
+
+def _get_setting_or_404(setting_id: int, db: Session) -> ConfigSetting:
+    setting = db.get(ConfigSetting, setting_id)
+    if setting is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Config setting not found")
+    return setting
+
+
+def _assert_product_exists(product_id: int, db: Session) -> None:
+    if db.get(Product, product_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+
+@router.get("", response_model=list[ConfigSettingRead])
+def list_settings(
+    product_id: int | None = Query(default=None),
+    resource_level: ResourceLevel | None = Query(default=None),
+    has_api: bool | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[ConfigSetting]:
+    stmt = select(ConfigSetting)
+    if product_id is not None:
+        stmt = stmt.where(ConfigSetting.product_id == product_id)
+    if resource_level is not None:
+        stmt = stmt.where(ConfigSetting.resource_level == resource_level.value)
+    settings = list(db.scalars(stmt).all())
+    if has_api is not None:
+        settings = [s for s in settings if s.has_api == has_api]
+    return settings
+
+
+@router.post("", response_model=ConfigSettingRead, status_code=status.HTTP_201_CREATED)
+def create_setting(payload: ConfigSettingCreate, db: Session = Depends(get_db)) -> ConfigSetting:
+    _assert_product_exists(payload.product_id, db)
+    setting = ConfigSetting(**payload.model_dump(mode="json"))
+    db.add(setting)
+    db.commit()
+    db.refresh(setting)
+    return setting
+
+
+@router.get("/{setting_id}", response_model=ConfigSettingRead)
+def get_setting(setting_id: int, db: Session = Depends(get_db)) -> ConfigSetting:
+    return _get_setting_or_404(setting_id, db)
+
+
+@router.put("/{setting_id}", response_model=ConfigSettingRead)
+def update_setting(setting_id: int, payload: ConfigSettingUpdate, db: Session = Depends(get_db)) -> ConfigSetting:
+    setting = _get_setting_or_404(setting_id, db)
+    for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
+        setattr(setting, field, value)
+    db.commit()
+    db.refresh(setting)
+    return setting
+
+
+@router.delete("/{setting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_setting(setting_id: int, db: Session = Depends(get_db)) -> None:
+    setting = _get_setting_or_404(setting_id, db)
+    db.delete(setting)
+    db.commit()

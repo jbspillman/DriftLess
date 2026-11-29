@@ -1,0 +1,55 @@
+from pydantic import BaseModel, ConfigDict
+
+from app.models.config_setting import DataType, ResourceLevel
+
+
+class ApiTemplate(BaseModel):
+    method: str
+    path: str
+    body: dict | None = None
+
+
+class ConfigSettingCreate(BaseModel):
+    product_id: int
+    key: str
+    display_name: str
+    description: str | None = None
+    data_type: DataType
+    resource_level: ResourceLevel
+    api_get_template: ApiTemplate | None = None
+    api_set_template: ApiTemplate | None = None
+    cli_get_template: str | None = None
+    cli_set_template: str | None = None
+    external_control_policy_id: str | None = None
+    external_config_setting_id: str | None = None
+
+
+class ConfigSettingUpdate(BaseModel):
+    display_name: str | None = None
+    description: str | None = None
+    data_type: DataType | None = None
+    resource_level: ResourceLevel | None = None
+    api_get_template: ApiTemplate | None = None
+    api_set_template: ApiTemplate | None = None
+    cli_get_template: str | None = None
+    cli_set_template: str | None = None
+    external_control_policy_id: str | None = None
+    external_config_setting_id: str | None = None
+
+
+class ConfigSettingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int
+    key: str
+    display_name: str
+    description: str | None
+    data_type: DataType
+    resource_level: ResourceLevel
+    api_get_template: ApiTemplate | None
+    api_set_template: ApiTemplate | None
+    cli_get_template: str | None
+    cli_set_template: str | None
+    external_control_policy_id: str | None
+    external_config_setting_id: str | None
+    has_api: bool
