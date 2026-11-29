@@ -4,7 +4,7 @@ import { ManageView } from "./ManageView";
 import { ResolveLookup } from "./ResolveLookup";
 
 // Edit this to change the subtitle shown under the DriftLess title.
-const APP_TAGLINE = "Layered configuration standards for NetApp ONTAP / Dell OneFS.";
+const APP_TAGLINE = "Layered configuration and RBAC policy manager.";
 
 const PAGE_SIDE_PADDING = "16px";
 
