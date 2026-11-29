@@ -25,6 +25,7 @@ class ConfigSettingCreate(BaseModel):
 
 
 class ConfigSettingUpdate(BaseModel):
+    key: str | None = None
     display_name: str | None = None
     description: str | None = None
     data_type: DataType | None = None

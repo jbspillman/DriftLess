@@ -115,3 +115,97 @@ def test_update_setting(client):
     resp = client.put(f"/api/settings/{setting['id']}", json={"description": "Updated description"})
     assert resp.status_code == 200
     assert resp.json()["description"] == "Updated description"
+
+
+def test_rename_key(client):
+    product = _make_product(client)
+    setting = client.post(
+        "/api/settings",
+        json={
+            "product_id": product["id"],
+            "key": "cluster.security.login_banner_text",
+            "display_name": "CLI Login Banner Text",
+            "data_type": "string",
+            "resource_level": "cluster",
+        },
+    ).json()
+
+    resp = client.put(f"/api/settings/{setting['id']}", json={"key": "cluster.login.banner"})
+    assert resp.status_code == 200
+    assert resp.json()["key"] == "cluster.login.banner"
+
+    resp = client.get(f"/api/settings/{setting['id']}")
+    assert resp.json()["key"] == "cluster.login.banner"
+
+
+def test_rename_key_rejects_duplicate_within_same_product(client):
+    product = _make_product(client)
+    client.post(
+        "/api/settings",
+        json={
+            "product_id": product["id"],
+            "key": "existing.key",
+            "display_name": "Existing",
+            "data_type": "string",
+            "resource_level": "cluster",
+        },
+    )
+    other = client.post(
+        "/api/settings",
+        json={
+            "product_id": product["id"],
+            "key": "other.key",
+            "display_name": "Other",
+            "data_type": "string",
+            "resource_level": "cluster",
+        },
+    ).json()
+
+    resp = client.put(f"/api/settings/{other['id']}", json={"key": "existing.key"})
+    assert resp.status_code == 409
+
+
+def test_rename_key_to_its_own_current_value_is_a_no_op(client):
+    product = _make_product(client)
+    setting = client.post(
+        "/api/settings",
+        json={
+            "product_id": product["id"],
+            "key": "same.key",
+            "display_name": "Same",
+            "data_type": "string",
+            "resource_level": "cluster",
+        },
+    ).json()
+
+    resp = client.put(f"/api/settings/{setting['id']}", json={"key": "same.key", "description": "unchanged key"})
+    assert resp.status_code == 200
+    assert resp.json()["key"] == "same.key"
+
+
+def test_create_rejects_duplicate_key_within_same_product(client):
+    product = _make_product(client)
+    payload = {
+        "product_id": product["id"],
+        "key": "dupe.key",
+        "display_name": "Dupe",
+        "data_type": "string",
+        "resource_level": "cluster",
+    }
+    assert client.post("/api/settings", json=payload).status_code == 201
+    assert client.post("/api/settings", json=payload).status_code == 409
+
+
+def test_same_key_allowed_across_different_products(client):
+    product_a = _make_product(client, code="ONTAP", name="NetApp ONTAP")
+    product_b = _make_product(client, code="ONEFS", name="Dell OneFS")
+    payload_a = {
+        "product_id": product_a["id"],
+        "key": "shared.key",
+        "display_name": "Shared",
+        "data_type": "string",
+        "resource_level": "cluster",
+    }
+    payload_b = {**payload_a, "product_id": product_b["id"]}
+    assert client.post("/api/settings", json=payload_a).status_code == 201
+    assert client.post("/api/settings", json=payload_b).status_code == 201

@@ -15,6 +15,11 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
     return list;
   }
 
+  async function handleChanged() {
+    const list = await refresh();
+    setSelected((current) => (current ? list.find((s) => s.id === current.id) ?? current : current));
+  }
+
   useEffect(() => {
     refresh().catch(() => setSettingsList([]));
     setSelected(null);
@@ -67,7 +72,7 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
             }}
           />
         )}
-        {selected && <SettingDetail setting={selected} canEdit={canEdit} onChanged={refresh} onDeleted={() => setSelected(null)} />}
+        {selected && <SettingDetail setting={selected} canEdit={canEdit} onChanged={handleChanged} onDeleted={() => setSelected(null)} />}
         {!showAdd && !selected && <p style={{ color: "#666" }}>Pick a setting on the left to view or edit it.</p>}
       </div>
     </div>
@@ -82,9 +87,10 @@ function SettingDetail({
 }: {
   setting: ConfigSetting;
   canEdit: boolean;
-  onChanged: () => Promise<ConfigSetting[]>;
+  onChanged: () => Promise<void>;
   onDeleted: () => void;
 }) {
+  const [key, setKey] = useState(setting.key);
   const [displayName, setDisplayName] = useState(setting.display_name);
   const [description, setDescription] = useState(setting.description ?? "");
   const [dataType, setDataType] = useState<DataType>(setting.data_type);
@@ -98,6 +104,7 @@ function SettingDetail({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setKey(setting.key);
     setDisplayName(setting.display_name);
     setDescription(setting.description ?? "");
     setDataType(setting.data_type);
@@ -114,6 +121,7 @@ function SettingDetail({
     setError(null);
     try {
       await configSettings.update(setting.id, {
+        key,
         display_name: displayName,
         description: description || null,
         data_type: dataType,
@@ -144,8 +152,12 @@ function SettingDetail({
 
   return (
     <div>
-      <h2 style={{ fontFamily: "monospace" }}>{setting.key}</h2>
+      <h2>Config Setting</h2>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 500 }}>
+        <label>
+          Key
+          <input value={key} disabled={!canEdit} onChange={(e) => setKey(e.target.value)} style={monoInputStyle} />
+        </label>
         <label>
           Display name
           <input value={displayName} disabled={!canEdit} onChange={(e) => setDisplayName(e.target.value)} style={inputStyle} />

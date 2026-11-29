@@ -25,6 +25,16 @@ def _assert_product_exists(product_id: int, db: Session) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
 
+def _assert_key_unique(product_id: int, key: str, db: Session, *, exclude_id: int | None = None) -> None:
+    stmt = select(ConfigSetting).where(ConfigSetting.product_id == product_id, ConfigSetting.key == key)
+    if exclude_id is not None:
+        stmt = stmt.where(ConfigSetting.id != exclude_id)
+    if db.scalars(stmt).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="A setting with this key already exists for this product"
+        )
+
+
 @router.get("", response_model=list[ConfigSettingRead])
 def list_settings(
     product_id: int | None = Query(default=None),
@@ -49,6 +59,7 @@ def create_setting(
     payload: ConfigSettingCreate, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
 ) -> ConfigSetting:
     _assert_product_exists(payload.product_id, db)
+    _assert_key_unique(payload.product_id, payload.key, db)
     setting = ConfigSetting(**payload.model_dump(mode="json"))
     db.add(setting)
     db.commit()
@@ -75,7 +86,10 @@ def update_setting(
 ) -> ConfigSetting:
     setting = _get_setting_or_404(setting_id, db)
     before = serialize_model(setting)
-    for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
+    data = payload.model_dump(exclude_unset=True, mode="json")
+    if "key" in data and data["key"] != setting.key:
+        _assert_key_unique(setting.product_id, data["key"], db, exclude_id=setting.id)
+    for field, value in data.items():
         setattr(setting, field, value)
     db.commit()
     db.refresh(setting)
