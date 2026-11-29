@@ -1,0 +1,227 @@
+import { useEffect, useState } from "react";
+import { ApiError, configSettings } from "../api/client";
+import type { ConfigSetting, DataType, ResourceLevel } from "../api/types";
+import { AddSettingForm } from "./AddForms";
+import { LayersPanel } from "./LayersPanel";
+
+export function SettingsForProductPanel({ productId, canEdit }: { productId: number; canEdit: boolean }) {
+  const [settingsList, setSettingsList] = useState<ConfigSetting[]>([]);
+  const [selected, setSelected] = useState<ConfigSetting | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+
+  async function refresh() {
+    const list = await configSettings.list({ product_id: productId });
+    setSettingsList(list);
+    return list;
+  }
+
+  useEffect(() => {
+    refresh().catch(() => setSettingsList([]));
+    setSelected(null);
+    setShowAdd(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  return (
+    <div style={{ display: "flex", gap: "1.5rem" }}>
+      <div style={{ width: 260 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ margin: 0 }}>Settings</h3>
+          {canEdit && <button onClick={() => { setShowAdd(true); setSelected(null); }}>+ Add</button>}
+        </div>
+        <ul style={{ listStyle: "none", padding: 0 }}>
+          {settingsList.map((s) => (
+            <li
+              key={s.id}
+              onClick={() => {
+                setSelected(s);
+                setShowAdd(false);
+              }}
+              style={{
+                padding: "0.3rem 0",
+                cursor: "pointer",
+                background: selected?.id === s.id ? "#eef2ff" : "transparent",
+              }}
+            >
+              <div style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{s.key}</div>
+              <div style={{ color: "#888", fontSize: "0.75rem" }}>
+                {s.resource_level} {s.has_api ? "" : "(CLI only)"}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div style={{ flex: 1 }}>
+        {showAdd && (
+          <AddSettingForm
+            onCancel={() => setShowAdd(false)}
+            onAdd={async (data) => {
+              const created = await configSettings.create({ product_id: productId, description: null, ...data } as Omit<
+                ConfigSetting,
+                "id" | "has_api"
+              >);
+              await refresh();
+              setShowAdd(false);
+              setSelected(created);
+            }}
+          />
+        )}
+        {selected && <SettingDetail setting={selected} canEdit={canEdit} onChanged={refresh} onDeleted={() => setSelected(null)} />}
+        {!showAdd && !selected && <p style={{ color: "#666" }}>Pick a setting on the left to view or edit it.</p>}
+      </div>
+    </div>
+  );
+}
+
+function SettingDetail({
+  setting,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  setting: ConfigSetting;
+  canEdit: boolean;
+  onChanged: () => Promise<ConfigSetting[]>;
+  onDeleted: () => void;
+}) {
+  const [displayName, setDisplayName] = useState(setting.display_name);
+  const [description, setDescription] = useState(setting.description ?? "");
+  const [dataType, setDataType] = useState<DataType>(setting.data_type);
+  const [resourceLevel, setResourceLevel] = useState<ResourceLevel>(setting.resource_level);
+  const [cliGet, setCliGet] = useState(setting.cli_get_template ?? "");
+  const [cliSet, setCliSet] = useState(setting.cli_set_template ?? "");
+  const [apiGetJson, setApiGetJson] = useState(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
+  const [apiSetJson, setApiSetJson] = useState(setting.api_set_template ? JSON.stringify(setting.api_set_template) : "");
+  const [controlPolicyId, setControlPolicyId] = useState(setting.external_control_policy_id ?? "");
+  const [configSettingId, setConfigSettingId] = useState(setting.external_config_setting_id ?? "");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDisplayName(setting.display_name);
+    setDescription(setting.description ?? "");
+    setDataType(setting.data_type);
+    setResourceLevel(setting.resource_level);
+    setCliGet(setting.cli_get_template ?? "");
+    setCliSet(setting.cli_set_template ?? "");
+    setApiGetJson(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
+    setApiSetJson(setting.api_set_template ? JSON.stringify(setting.api_set_template) : "");
+    setControlPolicyId(setting.external_control_policy_id ?? "");
+    setConfigSettingId(setting.external_config_setting_id ?? "");
+  }, [setting]);
+
+  async function handleSave() {
+    setError(null);
+    try {
+      await configSettings.update(setting.id, {
+        display_name: displayName,
+        description: description || null,
+        data_type: dataType,
+        resource_level: resourceLevel,
+        cli_get_template: cliGet || null,
+        cli_set_template: cliSet || null,
+        api_get_template: apiGetJson ? JSON.parse(apiGetJson) : null,
+        api_set_template: apiSetJson ? JSON.parse(apiSetJson) : null,
+        external_control_policy_id: controlPolicyId || null,
+        external_config_setting_id: configSettingId || null,
+      });
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Invalid template JSON or save failed");
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this setting? Its layered overrides will be orphaned.")) return;
+    try {
+      await configSettings.remove(setting.id);
+      await onChanged();
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Delete failed");
+    }
+  }
+
+  return (
+    <div>
+      <h2 style={{ fontFamily: "monospace" }}>{setting.key}</h2>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 500 }}>
+        <label>
+          Display name
+          <input value={displayName} disabled={!canEdit} onChange={(e) => setDisplayName(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Description
+          <textarea value={description} disabled={!canEdit} onChange={(e) => setDescription(e.target.value)} style={inputStyle} />
+        </label>
+        <div style={{ display: "flex", gap: "1rem" }}>
+          <label style={{ flex: 1 }}>
+            Data type
+            <select value={dataType} disabled={!canEdit} onChange={(e) => setDataType(e.target.value as DataType)} style={inputStyle}>
+              {(["bool", "int", "string", "enum", "json"] as DataType[]).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flex: 1 }}>
+            Resource level
+            <select
+              value={resourceLevel}
+              disabled={!canEdit}
+              onChange={(e) => setResourceLevel(e.target.value as ResourceLevel)}
+              style={inputStyle}
+            >
+              {(["cluster", "namespace", "storage_pool", "path", "share_export"] as ResourceLevel[]).map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label>
+          CLI get template
+          <input value={cliGet} disabled={!canEdit} onChange={(e) => setCliGet(e.target.value)} style={monoInputStyle} />
+        </label>
+        <label>
+          CLI set template
+          <input value={cliSet} disabled={!canEdit} onChange={(e) => setCliSet(e.target.value)} style={monoInputStyle} />
+        </label>
+        <label>
+          API get template (JSON)
+          <input value={apiGetJson} disabled={!canEdit} onChange={(e) => setApiGetJson(e.target.value)} style={monoInputStyle} />
+        </label>
+        <label>
+          API set template (JSON)
+          <input value={apiSetJson} disabled={!canEdit} onChange={(e) => setApiSetJson(e.target.value)} style={monoInputStyle} />
+        </label>
+        <div style={{ display: "flex", gap: "1rem" }}>
+          <label style={{ flex: 1 }}>
+            External Control-Policy ID
+            <input value={controlPolicyId} disabled={!canEdit} onChange={(e) => setControlPolicyId(e.target.value)} style={inputStyle} />
+          </label>
+          <label style={{ flex: 1 }}>
+            External Config-Setting ID
+            <input value={configSettingId} disabled={!canEdit} onChange={(e) => setConfigSettingId(e.target.value)} style={inputStyle} />
+          </label>
+        </div>
+      </div>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {canEdit && (
+        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+          <button onClick={handleSave}>Save</button>
+          <button onClick={handleDelete} style={{ color: "crimson" }}>
+            Delete setting
+          </button>
+        </div>
+      )}
+
+      <LayersPanel setting={setting} canEdit={canEdit} />
+    </div>
+  );
+}
+
+const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+const monoInputStyle: React.CSSProperties = { ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem" };

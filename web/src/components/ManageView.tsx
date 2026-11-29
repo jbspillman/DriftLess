@@ -1,0 +1,372 @@
+import { useEffect, useState } from "react";
+import { environments, products, productVersions, regions, sites, usecases } from "../api/client";
+import type { Environment, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
+import { AddCodeNameForm, AddVersionForm } from "./AddForms";
+import { CodeNameForm } from "./CodeNameForm";
+import { SettingsForProductPanel } from "./SettingsForProductPanel";
+import { TreeNav, type SelectedNode } from "./TreeNav";
+
+type AddMode =
+  | { type: "region" }
+  | { type: "usecase" }
+  | { type: "environment" }
+  | { type: "product" }
+  | { type: "site"; regionId: number }
+  | { type: "version"; productId: number };
+
+export function ManageView({ canEdit }: { canEdit: boolean }) {
+  const [selected, setSelected] = useState<SelectedNode | null>(null);
+  const [addMode, setAddMode] = useState<AddMode | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  function bump() {
+    setRefreshKey((k) => k + 1);
+  }
+
+  return (
+    <div style={{ display: "flex", gap: "1.5rem" }}>
+      <TreeNav
+        selected={selected}
+        onSelect={(node) => {
+          setSelected(node);
+          setAddMode(null);
+        }}
+        canEdit={canEdit}
+        onAddRegion={() => setAddMode({ type: "region" })}
+        onAddUseCase={() => setAddMode({ type: "usecase" })}
+        onAddEnvironment={() => setAddMode({ type: "environment" })}
+        onAddProduct={() => setAddMode({ type: "product" })}
+        refreshKey={refreshKey}
+      />
+      <div style={{ flex: 1 }}>
+        {addMode?.type === "region" && (
+          <AddCodeNameForm
+            title="Add Region"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await regions.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "region", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "usecase" && (
+          <AddCodeNameForm
+            title="Add UseCase / Pattern"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await usecases.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "usecase", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "environment" && (
+          <AddCodeNameForm
+            title="Add Environment"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await environments.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "environment", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "product" && (
+          <AddCodeNameForm
+            title="Add Product"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await products.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "product", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "site" && (
+          <AddCodeNameForm
+            title="Add Site"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await sites.create(addMode.regionId, data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "site", id: created.id, regionId: addMode.regionId });
+            }}
+          />
+        )}
+        {addMode?.type === "version" && (
+          <AddVersionForm
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await productVersions.create(addMode.productId, data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "version", id: created.id, productId: addMode.productId });
+            }}
+          />
+        )}
+
+        {!addMode && selected?.type === "region" && (
+          <RegionDetail
+            regionId={selected.id}
+            canEdit={canEdit}
+            onChanged={bump}
+            onDeleted={() => setSelected(null)}
+            onAddSite={() => setAddMode({ type: "site", regionId: selected.id })}
+          />
+        )}
+        {!addMode && selected?.type === "site" && (
+          <SiteDetail siteId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "usecase" && (
+          <UseCaseDetail usecaseId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "environment" && (
+          <EnvironmentDetail envId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "product" && (
+          <ProductDetail
+            productId={selected.id}
+            canEdit={canEdit}
+            onChanged={bump}
+            onDeleted={() => setSelected(null)}
+            onAddVersion={() => setAddMode({ type: "version", productId: selected.id })}
+          />
+        )}
+        {!addMode && selected?.type === "version" && (
+          <VersionDetail versionId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "settings-for-product" && (
+          <SettingsForProductPanel productId={selected.productId} canEdit={canEdit} />
+        )}
+        {!addMode && !selected && <p style={{ color: "#666" }}>Pick something on the left to view{canEdit ? " or edit" : ""} it.</p>}
+      </div>
+    </div>
+  );
+}
+
+function RegionDetail({
+  regionId,
+  canEdit,
+  onChanged,
+  onDeleted,
+  onAddSite,
+}: {
+  regionId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+  onAddSite: () => void;
+}) {
+  const region = useLoaded<Region>(() => regions.list().then((list) => list.find((r) => r.id === regionId)!), [regionId]);
+  if (!region) return null;
+  return (
+    <CodeNameForm
+      title="Region"
+      entity={region}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await regions.update(regionId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await regions.remove(regionId);
+        onChanged();
+        onDeleted();
+      }}
+      extraActions={canEdit ? <button onClick={onAddSite}>+ Add Site in this Region</button> : undefined}
+    />
+  );
+}
+
+function SiteDetail({
+  siteId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  siteId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const site = useLoaded<Site>(async () => {
+    const regionList = await regions.list();
+    for (const region of regionList) {
+      const regionSites = await sites.listByRegion(region.id);
+      const found = regionSites.find((s) => s.id === siteId);
+      if (found) return found;
+    }
+    return undefined;
+  }, [siteId]);
+  if (!site) return null;
+  return (
+    <CodeNameForm
+      title="Site"
+      entity={site}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await sites.update(siteId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await sites.remove(siteId);
+        onChanged();
+        onDeleted();
+      }}
+    />
+  );
+}
+
+function UseCaseDetail({
+  usecaseId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  usecaseId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const usecase = useLoaded<UseCase>(() => usecases.list().then((list) => list.find((u) => u.id === usecaseId)!), [usecaseId]);
+  if (!usecase) return null;
+  return (
+    <CodeNameForm
+      title="UseCase / Pattern"
+      entity={usecase}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await usecases.update(usecaseId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await usecases.remove(usecaseId);
+        onChanged();
+        onDeleted();
+      }}
+    />
+  );
+}
+
+function EnvironmentDetail({
+  envId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  envId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const env = useLoaded<Environment>(() => environments.list().then((list) => list.find((e) => e.id === envId)!), [envId]);
+  if (!env) return null;
+  return (
+    <CodeNameForm
+      title="Environment"
+      entity={env}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await environments.update(envId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await environments.remove(envId);
+        onChanged();
+        onDeleted();
+      }}
+    />
+  );
+}
+
+function ProductDetail({
+  productId,
+  canEdit,
+  onChanged,
+  onDeleted,
+  onAddVersion,
+}: {
+  productId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+  onAddVersion: () => void;
+}) {
+  const product = useLoaded<Product>(() => products.list().then((list) => list.find((p) => p.id === productId)!), [productId]);
+  if (!product) return null;
+  return (
+    <CodeNameForm
+      title="Product"
+      entity={product}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await products.update(productId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await products.remove(productId);
+        onChanged();
+        onDeleted();
+      }}
+      extraActions={canEdit ? <button onClick={onAddVersion}>+ Add Version</button> : undefined}
+    />
+  );
+}
+
+function VersionDetail({
+  versionId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  versionId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const version = useLoaded<ProductVersion>(async () => {
+    const productList = await products.list();
+    for (const product of productList) {
+      const versions = await productVersions.listByProduct(product.id);
+      const found = versions.find((v) => v.id === versionId);
+      if (found) return found;
+    }
+    return undefined;
+  }, [versionId]);
+  if (!version) return null;
+  return (
+    <div>
+      <h2>Product Version</h2>
+      <p style={{ fontFamily: "monospace" }}>{version.version}</p>
+      {canEdit && (
+        <button
+          onClick={async () => {
+            if (!window.confirm("Delete this version?")) return;
+            await productVersions.remove(versionId);
+            onChanged();
+            onDeleted();
+          }}
+          style={{ color: "crimson" }}
+        >
+          Delete
+        </button>
+      )}
+    </div>
+  );
+}
+
+function useLoaded<T>(loader: () => Promise<T | undefined>, deps: unknown[]): T | undefined {
+  const [value, setValue] = useState<T | undefined>(undefined);
+  useEffect(() => {
+    setValue(undefined);
+    loader().then(setValue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return value;
+}

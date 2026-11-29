@@ -1,0 +1,229 @@
+import { useEffect, useState } from "react";
+import { ApiError, environments, products, productVersions, regions, resolve, sites, usecases } from "../api/client";
+import type { Environment, Product, ProductVersion, Region, ResolvedSetting, Site, UseCase } from "../api/types";
+
+function useList<T>(loader: () => Promise<T[]>, deps: unknown[] = []): T[] {
+  const [items, setItems] = useState<T[]>([]);
+  useEffect(() => {
+    loader().then(setItems).catch(() => setItems([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return items;
+}
+
+export function ResolveLookup() {
+  const regionList = useList<Region>(regions.list);
+  const usecaseList = useList<UseCase>(usecases.list);
+  const environmentList = useList<Environment>(environments.list);
+  const productList = useList<Product>(products.list);
+
+  const [regionId, setRegionId] = useState<string>("");
+  const [siteId, setSiteId] = useState<string>("");
+  const [usecaseId, setUsecaseId] = useState<string>("");
+  const [productId, setProductId] = useState<string>("");
+  const [versionId, setVersionId] = useState<string>("");
+  const [environmentId, setEnvironmentId] = useState<string>("");
+
+  const [fileCluster, setFileCluster] = useState("");
+  const [fileNamespace, setFileNamespace] = useState("");
+  const [fileStoragePool, setFileStoragePool] = useState("");
+  const [filePath, setFilePath] = useState("");
+  const [fileShareExportName, setFileShareExportName] = useState("");
+
+  const [siteList, setSiteList] = useState<Site[]>([]);
+  const [versionList, setVersionList] = useState<ProductVersion[]>([]);
+  const [results, setResults] = useState<ResolvedSetting[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!regionId) {
+      setSiteList([]);
+      setSiteId("");
+      return;
+    }
+    sites.listByRegion(Number(regionId)).then(setSiteList).catch(() => setSiteList([]));
+  }, [regionId]);
+
+  useEffect(() => {
+    if (!productId) {
+      setVersionList([]);
+      setVersionId("");
+      return;
+    }
+    productVersions.listByProduct(Number(productId)).then(setVersionList).catch(() => setVersionList([]));
+  }, [productId]);
+
+  async function handleResolve() {
+    if (!productId) {
+      setError("Pick a Product first.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const data = await resolve.bulk({
+        product_id: Number(productId),
+        region_id: regionId ? Number(regionId) : undefined,
+        site_id: siteId ? Number(siteId) : undefined,
+        usecase_id: usecaseId ? Number(usecaseId) : undefined,
+        product_version_id: versionId ? Number(versionId) : undefined,
+        environment_id: environmentId ? Number(environmentId) : undefined,
+        file_cluster: fileCluster,
+        file_namespace: fileNamespace,
+        file_storage_pool: fileStoragePool,
+        file_path: filePath,
+        file_share_export_name: fileShareExportName,
+      });
+      setResults(data);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Resolve failed");
+      setResults(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <h2>Resolve expected configuration</h2>
+      <p style={{ color: "#666" }}>
+        Pick a scope, optionally fill in the identifiers for the cluster/namespace/etc. you're building, and resolve
+        the expected configuration for that combination.
+      </p>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
+        <label>
+          Region
+          <select value={regionId} onChange={(e) => setRegionId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {regionList.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Site
+          <select value={siteId} onChange={(e) => setSiteId(e.target.value)} style={selectStyle} disabled={!regionId}>
+            <option value="">(any)</option>
+            {siteList.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          UseCase / Pattern
+          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {usecaseList.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Product
+          <select value={productId} onChange={(e) => setProductId(e.target.value)} style={selectStyle}>
+            <option value="">(select)</option>
+            {productList.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Product Version
+          <select value={versionId} onChange={(e) => setVersionId(e.target.value)} style={selectStyle} disabled={!productId}>
+            <option value="">(any)</option>
+            {versionList.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.version}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Environment
+          <select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {environmentList.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <h3 style={{ marginTop: "1.5rem" }}>Target identifiers (optional)</h3>
+      <p style={{ color: "#666", fontSize: "0.9rem" }}>
+        Fill in whichever identifiers apply so rendered CLI/API calls can be filled in - leave blank for settings that
+        don't need them.
+      </p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
+        <label>
+          File Cluster
+          <input value={fileCluster} onChange={(e) => setFileCluster(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          File Namespace
+          <input value={fileNamespace} onChange={(e) => setFileNamespace(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          File Storage Pool
+          <input value={fileStoragePool} onChange={(e) => setFileStoragePool(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          File Path
+          <input value={filePath} onChange={(e) => setFilePath(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          File Share/Export Name
+          <input value={fileShareExportName} onChange={(e) => setFileShareExportName(e.target.value)} style={inputStyle} />
+        </label>
+      </div>
+
+      <button onClick={handleResolve} disabled={loading} style={{ marginTop: "1.25rem", padding: "0.6rem 1.25rem" }}>
+        {loading ? "Resolving..." : "Resolve"}
+      </button>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+
+      {results && (
+        <table style={{ marginTop: "1.5rem", width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              {["Setting", "Resource Level", "Value", "CLI Get", "CLI Set", "Note"].map((h) => (
+                <th key={h} style={thStyle}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((r) => (
+              <tr key={r.setting_key}>
+                <td style={tdStyle}>{r.setting_key}</td>
+                <td style={tdStyle}>{r.resource_level}</td>
+                <td style={tdStyle}>{r.value === null ? <em>unset</em> : JSON.stringify(r.value)}</td>
+                <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_get ?? "-"}</td>
+                <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_set ?? "-"}</td>
+                <td style={{ ...tdStyle, color: "#b45309" }}>{r.render_error ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+const selectStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+const thStyle: React.CSSProperties = { textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.4rem" };
+const tdStyle: React.CSSProperties = { borderBottom: "1px solid #eee", padding: "0.4rem", verticalAlign: "top" };
