@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { environments as environmentsApi, fileClusters, namespaces, products, regions, sites, usecases } from "../api/client";
 import type { Environment, FileCluster, Namespace, Product, Region, Site, UseCase } from "../api/types";
+import { AddLeaf, Indent, Muted, Row, Section, treeFontStyle } from "./treeParts";
 
 export type SelectedNode =
   | { type: "region"; id: number }
@@ -120,16 +121,7 @@ export function TreeNav({
     selected.id === node.id;
 
   return (
-    <nav
-      style={{
-        width: 300,
-        borderRight: "1px solid #e5e5e5",
-        paddingRight: "1rem",
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-        fontSize: "0.82rem",
-        lineHeight: 1.5,
-      }}
-    >
+    <nav style={{ width: 300, borderRight: "1px solid #e5e5e5", paddingRight: "1rem", ...treeFontStyle }}>
       <Section title="Regions" onAdd={canEdit ? onAddRegion : undefined}>
         {regionList.map((region) => (
           <div key={region.id}>
@@ -233,87 +225,4 @@ export function TreeNav({
       </Section>
     </nav>
   );
-}
-
-function Section({ title, onAdd, children }: { title: string; onAdd?: () => void; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: "1.25rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <strong style={{ letterSpacing: "0.02em" }}>{title}</strong>
-        {onAdd && (
-          <button onClick={onAdd} style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", fontFamily: "inherit" }}>
-            + add
-          </button>
-        )}
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}
-
-/** A nested level, with a left guide line like a JSON/code tree explorer. */
-function Indent({ children }: { children: React.ReactNode }) {
-  return <div style={{ marginLeft: "0.5rem", paddingLeft: "0.75rem", borderLeft: "1px solid #e0e0e0" }}>{children}</div>;
-}
-
-function Row({
-  label,
-  selected,
-  onClick,
-  onToggle,
-  expanded,
-}: {
-  label: string;
-  selected: boolean;
-  onClick: () => void;
-  onToggle?: () => void;
-  expanded?: boolean;
-}) {
-  const [hovered, setHovered] = useState(false);
-  return (
-    <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "0.3rem",
-        padding: "0.1rem 0.25rem",
-        borderRadius: 3,
-        background: selected ? "#eef2ff" : hovered ? "#f6f6f6" : "transparent",
-        cursor: "pointer",
-      }}
-    >
-      {onToggle ? (
-        <span onClick={onToggle} style={{ width: "0.9rem", display: "inline-block", color: "#888", userSelect: "none" }}>
-          {expanded ? "▾" : "▸"}
-        </span>
-      ) : (
-        <span style={{ width: "0.9rem", display: "inline-block" }} />
-      )}
-      <span onClick={onClick} style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {label}
-      </span>
-    </div>
-  );
-}
-
-function AddLeaf({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <div
-      onClick={onClick}
-      style={{
-        color: "#2563eb",
-        cursor: "pointer",
-        padding: "0.1rem 0.25rem",
-        marginTop: "0.1rem",
-      }}
-    >
-      {label}
-    </div>
-  );
-}
-
-function Muted({ children }: { children: React.ReactNode }) {
-  return <div style={{ color: "#999", padding: "0.1rem 0.25rem" }}>{children}</div>;
 }

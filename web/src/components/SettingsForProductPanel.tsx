@@ -3,11 +3,15 @@ import { ApiError, configSettings } from "../api/client";
 import type { ConfigSetting, DataType, ResourceLevel } from "../api/types";
 import { AddSettingForm } from "./AddForms";
 import { LayersPanel } from "./LayersPanel";
+import { Indent, Row, treeFontStyle } from "./treeParts";
+
+const RESOURCE_LEVEL_ORDER: ResourceLevel[] = ["cluster", "namespace", "storage_pool", "path", "share_export"];
 
 export function SettingsForProductPanel({ productId, canEdit }: { productId: number; canEdit: boolean }) {
   const [settingsList, setSettingsList] = useState<ConfigSetting[]>([]);
   const [selected, setSelected] = useState<ConfigSetting | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [expandedLevels, setExpandedLevels] = useState<Record<string, boolean>>({});
 
   async function refresh() {
     const list = await configSettings.list({ product_id: productId });
@@ -24,37 +28,59 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
     refresh().catch(() => setSettingsList([]));
     setSelected(null);
     setShowAdd(false);
+    setExpandedLevels({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
 
+  const byLevel = RESOURCE_LEVEL_ORDER.map((level) => ({
+    level,
+    settings: settingsList.filter((s) => s.resource_level === level),
+  })).filter((group) => group.settings.length > 0);
+
   return (
     <div style={{ display: "flex", gap: "1.5rem" }}>
-      <div style={{ width: 260 }}>
+      <div style={{ width: 280, ...treeFontStyle }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>Settings</h3>
-          {canEdit && <button onClick={() => { setShowAdd(true); setSelected(null); }}>+ Add</button>}
-        </div>
-        <ul style={{ listStyle: "none", padding: 0 }}>
-          {settingsList.map((s) => (
-            <li
-              key={s.id}
+          <strong style={{ letterSpacing: "0.02em" }}>Settings</strong>
+          {canEdit && (
+            <button
               onClick={() => {
-                setSelected(s);
-                setShowAdd(false);
+                setShowAdd(true);
+                setSelected(null);
               }}
-              style={{
-                padding: "0.3rem 0",
-                cursor: "pointer",
-                background: selected?.id === s.id ? "#eef2ff" : "transparent",
-              }}
+              style={{ fontSize: "0.75rem", padding: "0.1rem 0.4rem", fontFamily: "inherit" }}
             >
-              <div style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{s.key}</div>
-              <div style={{ color: "#888", fontSize: "0.75rem" }}>
-                {s.resource_level} {s.has_api ? "" : "(CLI only)"}
-              </div>
-            </li>
-          ))}
-        </ul>
+              + add
+            </button>
+          )}
+        </div>
+        {byLevel.map(({ level, settings }) => (
+          <div key={level}>
+            <Row
+              label={`${level} (${settings.length})`}
+              selected={false}
+              onClick={() => setExpandedLevels((prev) => ({ ...prev, [level]: !prev[level] }))}
+              onToggle={() => setExpandedLevels((prev) => ({ ...prev, [level]: !prev[level] }))}
+              expanded={!!expandedLevels[level]}
+            />
+            {expandedLevels[level] && (
+              <Indent>
+                {settings.map((s) => (
+                  <Row
+                    key={s.id}
+                    label={`${s.key}${s.has_api ? "" : " (CLI only)"}`}
+                    selected={selected?.id === s.id}
+                    onClick={() => {
+                      setSelected(s);
+                      setShowAdd(false);
+                    }}
+                  />
+                ))}
+              </Indent>
+            )}
+          </div>
+        ))}
+        {byLevel.length === 0 && <p style={{ color: "#999", margin: "0.5rem 0" }}>No settings yet.</p>}
       </div>
 
       <div style={{ flex: 1 }}>
