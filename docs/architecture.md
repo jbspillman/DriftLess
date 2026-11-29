@@ -25,10 +25,13 @@ Independent scope-dimension catalogs:
 
 **ConfigSetting** — the catalog of what can be configured, scoped to exactly one Product:
 - `key`, `display_name`, `description`, `data_type`
-- `api_get_template` / `api_set_template` (method + path + body, with placeholders)
+- `resource_level` — which physical/logical object the setting targets: `cluster` / `namespace` / `storage_pool` / `path` / `share_export`. ("Namespace" is this org's unifying term for a NetApp SVM or Dell OneFS Access Zone.) This determines which placeholders a setting's templates need filled in.
+- `api_get_template` / `api_set_template` (method + path + body, with placeholders like `{file_cluster}`, `{file_namespace}`, `{file_storage_pool}`, `{file_path}`, `{file_share_export_name}`)
 - `cli_get_template` / `cli_set_template`
 - `has_api` — derived flag so CLI-only settings can be filtered
 - `external_control_policy_id`, `external_config_setting_id` — opaque refs from an external compliance system
+
+Explicitly **not** supported: matching/overriding based on parsing or pattern-matching the actual Namespace *name* (e.g. regex on name suffixes). That was considered and rejected — naming conventions are fragile and already a separate, evolving problem outside DriftLess. If a true exception is ever needed, the escape hatch is an explicit override tied to one literal, named instance — never a pattern.
 
 **ConfigValue** — the layered assignment (the actual policy):
 - FK to `ConfigSetting`

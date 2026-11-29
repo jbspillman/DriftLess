@@ -1,0 +1,102 @@
+from pydantic import BaseModel, ConfigDict
+
+
+class RegionCreate(BaseModel):
+    code: str
+    name: str
+
+
+class RegionUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class RegionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    code: str
+    name: str
+
+
+class SiteCreate(BaseModel):
+    code: str
+    name: str
+
+
+class SiteUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class SiteRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    region_id: int
+    code: str
+    name: str
+
+
+class UseCaseCreate(BaseModel):
+    code: str
+    name: str
+
+
+class UseCaseUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class UseCaseRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    code: str
+    name: str
+
+
+class EnvironmentCreate(BaseModel):
+    code: str
+    name: str
+
+
+class EnvironmentUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class EnvironmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    code: str
+    name: str
+
+
+class ProductCreate(BaseModel):
+    code: str
+    name: str
+
+
+class ProductUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class ProductRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    code: str
+    name: str
+
+
+class ProductVersionCreate(BaseModel):
+    version: str
+
+
+class ProductVersionUpdate(BaseModel):
+    version: str | None = None
+
+
+class ProductVersionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int
+    version: str

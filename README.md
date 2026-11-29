@@ -23,6 +23,27 @@ cd api
 
 Runs on `http://localhost:8000` by default. `GET /health` is a liveness check. Config is read from environment variables prefixed `DRIFTLESS_` (see `app/core/config.py`), or an optional `api/.env` file — e.g. `DRIFTLESS_ADMIN_USERNAMES=alice,bob`.
 
+Database migrations (Alembic):
+
+```
+cd api
+../.venv/Scripts/python.exe -m alembic upgrade head
+```
+
+Seed the catalog with the example Regions/UseCases/Environments/Products from `_ideas.txt` (idempotent, safe to re-run):
+
+```
+cd api
+PYTHONPATH=. ../.venv/Scripts/python.exe scripts/seed.py
+```
+
+Run tests:
+
+```
+cd api
+../.venv/Scripts/python.exe -m pytest
+```
+
 ## Frontend
 
 ```
