@@ -13,7 +13,7 @@ export type Namespace = { id: number; cluster_id: number; name: string; type: Na
 export type ResourceLevel = "cluster" | "namespace" | "storage_pool" | "path" | "share_export";
 export type DataType = "bool" | "int" | "string" | "enum" | "json";
 
-export type ApiTemplate = { method: string; path: string; body?: Record<string, unknown> | null };
+export type ApiTemplate = { method: string; path: string; body?: unknown };
 
 export type ConfigSetting = {
   id: number;

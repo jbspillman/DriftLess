@@ -124,8 +124,10 @@ function SettingDetail({
   const [cliOnly, setCliOnly] = useState(!setting.has_api);
   const [cliGet, setCliGet] = useState(setting.cli_get_template ?? "");
   const [cliSet, setCliSet] = useState(setting.cli_set_template ?? "");
-  const [apiGetJson, setApiGetJson] = useState(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
-  const [apiSetJson, setApiSetJson] = useState(setting.api_set_template ? JSON.stringify(setting.api_set_template) : "");
+  const [apiGetPath, setApiGetPath] = useState(setting.api_get_template?.path ?? "");
+  const [apiSetMethod, setApiSetMethod] = useState(setting.api_set_template?.method ?? "PATCH");
+  const [apiSetPath, setApiSetPath] = useState(setting.api_set_template?.path ?? "");
+  const [apiSetBody, setApiSetBody] = useState(bodyToText(setting.api_set_template?.body));
   const [controlPolicyId, setControlPolicyId] = useState(setting.external_control_policy_id ?? "");
   const [configSettingId, setConfigSettingId] = useState(setting.external_config_setting_id ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -139,8 +141,10 @@ function SettingDetail({
     setCliOnly(!setting.has_api);
     setCliGet(setting.cli_get_template ?? "");
     setCliSet(setting.cli_set_template ?? "");
-    setApiGetJson(setting.api_get_template ? JSON.stringify(setting.api_get_template) : "");
-    setApiSetJson(setting.api_set_template ? JSON.stringify(setting.api_set_template) : "");
+    setApiGetPath(setting.api_get_template?.path ?? "");
+    setApiSetMethod(setting.api_set_template?.method ?? "PATCH");
+    setApiSetPath(setting.api_set_template?.path ?? "");
+    setApiSetBody(bodyToText(setting.api_set_template?.body));
     setControlPolicyId(setting.external_control_policy_id ?? "");
     setConfigSettingId(setting.external_config_setting_id ?? "");
   }, [setting]);
@@ -156,8 +160,9 @@ function SettingDetail({
         resource_level: resourceLevel,
         cli_get_template: cliGet || null,
         cli_set_template: cliSet || null,
-        api_get_template: !cliOnly && apiGetJson ? JSON.parse(apiGetJson) : null,
-        api_set_template: !cliOnly && apiSetJson ? JSON.parse(apiSetJson) : null,
+        api_get_template: !cliOnly && apiGetPath ? { method: "GET", path: apiGetPath } : null,
+        api_set_template:
+          !cliOnly && apiSetPath ? { method: apiSetMethod, path: apiSetPath, body: parseBodyText(apiSetBody) } : null,
         external_control_policy_id: controlPolicyId || null,
         external_config_setting_id: configSettingId || null,
       });
@@ -260,18 +265,46 @@ function SettingDetail({
           the API templates below and clicking Save
         </label>
         <label>
-          API get template (JSON)
-          <input value={apiGetJson} disabled={!canEdit} onChange={(e) => setApiGetJson(e.target.value)} style={monoInputStyle} />
-        </label>
-        <label>
-          API set template - body can be JSON, plain text, or any other format the target API expects
-          <textarea
-            value={apiSetJson}
+          API GET endpoint (method is always GET)
+          <input
+            value={apiGetPath}
             disabled={!canEdit}
-            onChange={(e) => setApiSetJson(e.target.value)}
+            onChange={(e) => setApiGetPath(e.target.value)}
+            style={monoInputStyle}
+            placeholder="/api/security/banner"
+          />
+        </label>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <label style={{ width: 110 }}>
+            API SET method
+            <select value={apiSetMethod} disabled={!canEdit} onChange={(e) => setApiSetMethod(e.target.value)} style={inputStyle}>
+              {["POST", "PATCH", "PUT"].map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flex: 1 }}>
+            API SET endpoint
+            <input
+              value={apiSetPath}
+              disabled={!canEdit}
+              onChange={(e) => setApiSetPath(e.target.value)}
+              style={monoInputStyle}
+              placeholder="/api/security/banner"
+            />
+          </label>
+        </div>
+        <label>
+          API SET payload - JSON, plain text, or any other format the target API expects
+          <textarea
+            value={apiSetBody}
+            disabled={!canEdit}
+            onChange={(e) => setApiSetBody(e.target.value)}
             rows={6}
             style={monoTextareaStyle}
-            placeholder='{"method": "PATCH", "path": "/api/...", "body": {"key": "{value}"}}'
+            placeholder='{"message": "{value}"}'
           />
         </label>
         <div style={{ display: "flex", gap: "1rem" }}>
@@ -303,3 +336,18 @@ function SettingDetail({
 const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
 const monoInputStyle: React.CSSProperties = { ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem" };
 const monoTextareaStyle: React.CSSProperties = { ...monoInputStyle, resize: "vertical" };
+
+/** The payload textarea isn't JSON-only - if it doesn't parse as JSON, send it as a literal string. */
+function parseBodyText(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+function bodyToText(body: unknown): string {
+  if (body === undefined || body === null) return "";
+  return typeof body === "string" ? body : JSON.stringify(body);
+}
