@@ -1,0 +1,33 @@
+
+General Idea:
+    I want to create a web based tool to manage all my configuration options for NetApp ONTAP and Dell PowerScale (ONEFS) and be able to apply rules that make them conditional based on a lot of parameters.
+    I.E. Region, Site, UseCase or Pattern, Product, Product Versions, Production or Test, etc. Think of it as sort of a Group Policy Manager.
+
+
+The regions is where I can generally define a specific tree to start.
+    Example:
+
+        regions = NAMR, SAMR, EMEA, APAC, SWISS, LATAM, CARD_SVCS, etc.. etc.. 
+
+        sites = any number of site id's could be applicable.
+
+        use_case | pattern = generally, UserFile, AppFile, AppLite, Vault, etc.
+
+        products = NetApp ONTAP (various versions), Dell OneFS PowerScale (various versions).
+
+        environments = PRD (PROD) , UAT (test/dev/uat)
+
+Requirements:
+    > Needs to take on a layered approach. Global settings would be applied and validated if no explicit setting was put in at a lower level.
+    > Need to be able to generate CLI and API calls to GET the configuration and change it with POST/PUT/PATCH. If only CLI command exists we need to be able to filter on these later.
+    > Need to be able to Audit (generate historical events (syslog or to a database)), that track who and what changes to the configurations are being made.
+    > Need to be able to assign Control-Policy ID's and Configuration-Setting ID's that are generated from an external source.
+    > Need to have web front end and api back end for all aspects of this tool, think API first.
+    > App UI would maybe have a drill down type of navigation window on left, that allows you to drill down to your specific settings, and then view\edit on right side.
+    > More to come.
+
+    
+
+
+
+
