@@ -35,9 +35,9 @@ PRODUCTS = {
     "ONEFS": ("Dell OneFS (PowerScale)", ["9.5.0.0", "9.7.0.0", "9.8.0.0"]),
 }
 
-# Illustrative examples only - not guaranteed accurate to real ONTAP REST/CLI
-# syntax. Covers all five resource levels, including one CLI-only setting
-# (cluster.security.login_banner_text) to exercise the has_api filter.
+# REST field names/paths for ONTAP 9.10 verified against
+# docs/NetApp_ONTAP_9.10.0_swagger.yaml; CLI commands are illustrative.
+# Covers all five resource levels.
 ONTAP_CONFIG_SETTINGS = [
     {
         "key": "namespace.nfs.service.enabled",
@@ -75,16 +75,35 @@ ONTAP_CONFIG_SETTINGS = [
     },
     {
         "key": "cluster.security.login_banner_text",
-        "display_name": "CLI Login Banner Text",
-        "description": "Text shown at CLI login. CLI-only - no REST API equivalent.",
+        "display_name": "Login Banner Text",
+        "description": "Text shown at login (CLI and REST). Verified: /security/login/messages, field `banner`.",
         "data_type": "string",
         "resource_level": "cluster",
-        "api_get_template": None,
-        "api_set_template": None,
+        "api_get_template": {"method": "GET", "path": "/api/security/login/messages/{file_cluster}"},
+        "api_set_template": {
+            "method": "PATCH",
+            "path": "/api/security/login/messages/{file_cluster}",
+            "body": {"banner": "{value}"},
+        },
         "cli_get_template": "security login banner show",
         "cli_set_template": 'security login banner modify -message "{value}"',
         "external_control_policy_id": "CP-COMP-0088",
         "external_config_setting_id": "CS-ONTAP-0400",
+    },
+    {
+        "key": "cluster.options.legacy_flag",
+        "display_name": "Legacy Cluster Option Flag",
+        "description": (
+            "Illustrative/unverified placeholder for the class of legacy `options`-style cluster "
+            "settings that predate the REST API and have no REST equivalent - kept to exercise the "
+            "has_api=false (CLI-only) filter now that the login banner setting has a real REST path."
+        ),
+        "data_type": "bool",
+        "resource_level": "cluster",
+        "cli_get_template": "options -option-name legacy-flag",
+        "cli_set_template": "options -option-name legacy-flag -option-value {value}",
+        "external_control_policy_id": "CP-COMP-0089",
+        "external_config_setting_id": "CS-ONTAP-0401",
     },
     {
         "key": "storagepool.encryption.enabled",
@@ -111,12 +130,12 @@ ONTAP_CONFIG_SETTINGS = [
         "resource_level": "path",
         "api_get_template": {
             "method": "GET",
-            "path": "/api/storage/volumes/{file_path}?fields=space.snapshot_autodelete",
+            "path": "/api/storage/volumes/{file_path}?fields=space.snapshot.autodelete_enabled",
         },
         "api_set_template": {
             "method": "PATCH",
             "path": "/api/storage/volumes/{file_path}",
-            "body": {"space": {"snapshot_autodelete": {"enabled": "{value}"}}},
+            "body": {"space": {"snapshot": {"autodelete_enabled": "{value}"}}},
         },
         "cli_get_template": "volume show -volume {file_path} -fields space.snapshot_autodelete.enabled",
         "cli_set_template": "volume snapshot autodelete modify -volume {file_path} -enabled {value}",
@@ -126,14 +145,17 @@ ONTAP_CONFIG_SETTINGS = [
     {
         "key": "path.autosize.max_percent",
         "display_name": "Volume Autosize Max Grow Threshold (%)",
-        "description": "Maximum percentage the volume/path is allowed to autogrow to.",
+        "description": (
+            "Percent-of-capacity autogrow ceiling (autosize.grow_threshold) - distinct from "
+            "autosize.maximum, which is an absolute byte-size cap, not a percentage."
+        ),
         "data_type": "int",
         "resource_level": "path",
         "api_get_template": {"method": "GET", "path": "/api/storage/volumes/{file_path}?fields=autosize"},
         "api_set_template": {
             "method": "PATCH",
             "path": "/api/storage/volumes/{file_path}",
-            "body": {"autosize": {"mode": "grow", "maximum": "{value}%"}},
+            "body": {"autosize": {"mode": "grow", "grow_threshold": "{value}"}},
         },
         "cli_get_template": "volume autosize show -volume {file_path}",
         "cli_set_template": "volume autosize -volume {file_path} -maximum-size {value}% -mode grow",
