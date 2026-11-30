@@ -11,6 +11,9 @@ web/dist/
 # Secrets
 *.env
 
+# Large local-only reference docs (not committed)
+docs/NetApp_ONTAP_9.10.0_swagger.yaml
+
 # Editors / OS
 .vscode/
 .idea/
