@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { AdminPanel } from "./AdminPanel";
 import { ManageView } from "./ManageView";
 import { ResolveLookup } from "./ResolveLookup";
 
@@ -10,7 +11,7 @@ const PAGE_SIDE_PADDING = "16px";
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const [tab, setTab] = useState<"lookup" | "manage">("lookup");
+  const [tab, setTab] = useState<"lookup" | "manage" | "admin">("lookup");
 
   if (!user) return null;
 
@@ -49,9 +50,16 @@ export function AppShell() {
         <TabButton active={tab === "manage"} onClick={() => setTab("manage")}>
           Manage
         </TabButton>
+        {user.is_admin && (
+          <TabButton active={tab === "admin"} onClick={() => setTab("admin")}>
+            Admin
+          </TabButton>
+        )}
       </nav>
 
-      {tab === "lookup" ? <ResolveLookup /> : <ManageView canEdit={user.is_admin} />}
+      {tab === "lookup" && <ResolveLookup />}
+      {tab === "manage" && <ManageView canEdit={user.is_admin} />}
+      {tab === "admin" && user.is_admin && <AdminPanel />}
     </div>
   );
 }

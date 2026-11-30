@@ -2,7 +2,7 @@ from fastapi import Cookie, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.security import SESSION_COOKIE_NAME, is_admin, read_session_token
+from app.core.security import SESSION_COOKIE_NAME, read_session_token, user_is_admin
 from app.models.user import User
 
 
@@ -22,6 +22,6 @@ def get_current_user(
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
-    if not is_admin(user.username):
+    if not user_is_admin(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     return user

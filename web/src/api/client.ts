@@ -1,4 +1,5 @@
 import type {
+  AdminUser,
   ConfigSetting,
   ConfigValue,
   CurrentUser,
@@ -11,6 +12,7 @@ import type {
   Region,
   ResolvedSetting,
   Site,
+  SystemSettings,
   UseCase,
 } from "./types";
 
@@ -174,4 +176,11 @@ export const resolve = {
     });
     return get<ResolvedSetting[]>(`/api/resolve/bulk?${qs.toString()}`);
   },
+};
+
+export const admin = {
+  listUsers: () => get<AdminUser[]>("/api/admin/users"),
+  setUserAdmin: (id: number, isAdmin: boolean) => put<AdminUser>(`/api/admin/users/${id}`, { is_admin: isAdmin }),
+  getSettings: () => get<SystemSettings>("/api/admin/settings"),
+  updateSettings: (data: SystemSettings) => put<SystemSettings>("/api/admin/settings", data),
 };

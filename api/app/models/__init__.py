@@ -2,6 +2,7 @@ from app.models.catalog import Environment, FileCluster, Product, ProductVersion
 from app.models.config_setting import ConfigSetting, DataType, ResourceLevel
 from app.models.config_value import ConfigValue
 from app.models.namespace import Namespace, NamespaceType
+from app.models.system_settings import SystemSettings
 from app.models.user import User
 
 __all__ = [
@@ -19,4 +20,5 @@ __all__ = [
     "ResourceLevel",
     "ConfigValue",
     "User",
+    "SystemSettings",
 ]

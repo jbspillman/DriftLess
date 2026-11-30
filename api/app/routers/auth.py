@@ -8,7 +8,7 @@ from app.core.security import (
     SESSION_MAX_AGE_SECONDS,
     create_session_token,
     hash_password,
-    is_admin,
+    user_is_admin,
     verify_password,
 )
 from app.models.user import User
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _user_response(user: User) -> dict:
-    return {"id": user.id, "username": user.username, "is_admin": is_admin(user.username)}
+    return {"id": user.id, "username": user.username, "is_admin": user_is_admin(user)}
 
 
 def _set_session_cookie(response: Response, username: str) -> None:

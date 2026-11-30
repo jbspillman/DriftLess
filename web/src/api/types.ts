@@ -72,3 +72,14 @@ export type ResolvedSetting = {
 };
 
 export type CurrentUser = { id: number; username: string; is_admin: boolean };
+
+export type AdminUser = {
+  id: number;
+  username: string;
+  is_admin: boolean;
+  is_admin_effective: boolean;
+  is_admin_via_allowlist: boolean;
+  created_at: string;
+};
+
+export type SystemSettings = { syslog_host: string; syslog_port: number };
