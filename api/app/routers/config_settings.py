@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import emit_audit_event, serialize_model
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_admin
-from app.models.catalog import Product
+from app.models.catalog import Product, ProductVersion
 from app.models.config_setting import ConfigSetting, ResourceLevel
 from app.models.user import User
 from app.schemas.config_setting import ConfigSettingCreate, ConfigSettingRead, ConfigSettingUpdate
@@ -35,6 +35,23 @@ def _assert_key_unique(product_id: int, key: str, db: Session, *, exclude_id: in
         )
 
 
+def _resolve_applicable_versions(version_ids: list[int], product_id: int, db: Session) -> list[ProductVersion]:
+    if not version_ids:
+        return []
+    versions = list(db.scalars(select(ProductVersion).where(ProductVersion.id.in_(version_ids))).all())
+    found_ids = {v.id for v in versions}
+    missing = set(version_ids) - found_ids
+    if missing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Product version(s) not found: {sorted(missing)}")
+    wrong_product = [v.id for v in versions if v.product_id != product_id]
+    if wrong_product:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Version(s) {wrong_product} do not belong to this setting's product",
+        )
+    return versions
+
+
 @router.get("", response_model=list[ConfigSettingRead])
 def list_settings(
     product_id: int | None = Query(default=None),
@@ -60,7 +77,11 @@ def create_setting(
 ) -> ConfigSetting:
     _assert_product_exists(payload.product_id, db)
     _assert_key_unique(payload.product_id, payload.key, db)
-    setting = ConfigSetting(**payload.model_dump(mode="json"))
+    data = payload.model_dump(mode="json")
+    version_ids = data.pop("applicable_version_ids", [])
+    versions = _resolve_applicable_versions(version_ids, payload.product_id, db)
+    setting = ConfigSetting(**data)
+    setting.applicable_versions = versions
     db.add(setting)
     db.commit()
     db.refresh(setting)
@@ -89,8 +110,12 @@ def update_setting(
     data = payload.model_dump(exclude_unset=True, mode="json")
     if "key" in data and data["key"] != setting.key:
         _assert_key_unique(setting.product_id, data["key"], db, exclude_id=setting.id)
+    version_ids_set = "applicable_version_ids" in data
+    version_ids = data.pop("applicable_version_ids", None)
     for field, value in data.items():
         setattr(setting, field, value)
+    if version_ids_set:
+        setting.applicable_versions = _resolve_applicable_versions(version_ids or [], setting.product_id, db)
     db.commit()
     db.refresh(setting)
     emit_audit_event(

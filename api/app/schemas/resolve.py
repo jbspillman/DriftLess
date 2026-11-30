@@ -18,6 +18,7 @@ class ResolvedSettingRead(BaseModel):
     resource_level: str
     value: Any | None
     matched_scope: MatchedScope | None
+    applicable: bool
     api_get: dict | None
     api_set: dict | None
     cli_get: str | None

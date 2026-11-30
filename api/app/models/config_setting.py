@@ -1,9 +1,10 @@
 import enum
 
-from sqlalchemy import ForeignKey, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, JSON, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.core.versioning import latest_version
 
 
 class DataType(str, enum.Enum):
@@ -28,6 +29,18 @@ class ResourceLevel(str, enum.Enum):
     SHARE_EXPORT = "share_export"
 
 
+# Which ProductVersions a setting explicitly applies to (empty = "defaults
+# to whichever is the latest version of the setting's product" - see
+# ConfigSetting.effective_applicable_version_ids). Applies the same way
+# regardless of product (ONTAP, OneFS, or anything added later).
+config_setting_applicable_versions = Table(
+    "config_setting_applicable_versions",
+    Base.metadata,
+    Column("setting_id", ForeignKey("config_settings.id"), primary_key=True),
+    Column("product_version_id", ForeignKey("product_versions.id"), primary_key=True),
+)
+
+
 class ConfigSetting(Base):
     __tablename__ = "config_settings"
     __table_args__ = (UniqueConstraint("product_id", "key", name="uq_setting_key_per_product"),)
@@ -49,7 +62,21 @@ class ConfigSetting(Base):
     external_config_setting_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     product = relationship("Product")
+    applicable_versions = relationship("ProductVersion", secondary=config_setting_applicable_versions)
 
     @property
     def has_api(self) -> bool:
         return bool(self.api_get_template or self.api_set_template)
+
+    @property
+    def applicable_version_ids(self) -> list[int]:
+        return [v.id for v in self.applicable_versions]
+
+    @property
+    def effective_applicable_version_ids(self) -> list[int]:
+        """What this setting actually applies to right now: the explicit
+        list if one was set, else just the latest version of its product."""
+        if self.applicable_versions:
+            return [v.id for v in self.applicable_versions]
+        latest = latest_version(self.product.versions)
+        return [latest.id] if latest else []

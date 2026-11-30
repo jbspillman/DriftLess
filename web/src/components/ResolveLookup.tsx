@@ -237,7 +237,7 @@ export function ResolveLookup() {
         <table style={{ marginTop: "1.5rem", width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              {["Setting", "Resource Level", "Value", "CLI Get", "CLI Set", "Note"].map((h) => (
+              {["Setting", "Resource Level", "Applicable", "Value", "CLI Get", "CLI Set", "Note"].map((h) => (
                 <th key={h} style={thStyle}>
                   {h}
                 </th>
@@ -246,9 +246,10 @@ export function ResolveLookup() {
           </thead>
           <tbody>
             {results.map((r) => (
-              <tr key={r.setting_key}>
+              <tr key={r.setting_key} style={{ opacity: r.applicable ? 1 : 0.5 }}>
                 <td style={tdStyle}>{r.setting_key}</td>
                 <td style={tdStyle}>{r.resource_level}</td>
+                <td style={tdStyle}>{r.applicable ? "yes" : "no (version)"}</td>
                 <td style={tdStyle}>{r.value === null ? <em>unset</em> : JSON.stringify(r.value)}</td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_get ?? "-"}</td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_set ?? "-"}</td>

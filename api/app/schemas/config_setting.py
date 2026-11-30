@@ -26,6 +26,8 @@ class ConfigSettingCreate(BaseModel):
     cli_set_template: str | None = None
     external_control_policy_id: str | None = None
     external_config_setting_id: str | None = None
+    # Empty/omitted = defaults to the latest version of this setting's product.
+    applicable_version_ids: list[int] = []
 
 
 class ConfigSettingUpdate(BaseModel):
@@ -40,6 +42,7 @@ class ConfigSettingUpdate(BaseModel):
     cli_set_template: str | None = None
     external_control_policy_id: str | None = None
     external_config_setting_id: str | None = None
+    applicable_version_ids: list[int] | None = None
 
 
 class ConfigSettingRead(BaseModel):
@@ -58,3 +61,5 @@ class ConfigSettingRead(BaseModel):
     external_control_policy_id: str | None
     external_config_setting_id: str | None
     has_api: bool
+    applicable_version_ids: list[int]
+    effective_applicable_version_ids: list[int]

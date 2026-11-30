@@ -58,6 +58,13 @@ def _render_for_setting(setting: ConfigSetting, value: Any, placeholders: dict[s
         }
 
 
+def _is_applicable(setting: ConfigSetting, target_version_id: int | None) -> bool:
+    # No specific version targeted - can't judge either way, so don't block.
+    if target_version_id is None:
+        return True
+    return target_version_id in setting.effective_applicable_version_ids
+
+
 def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, placeholders: dict[str, str]) -> dict:
     resolved = resolve_setting(db, setting.id, target)
     value = resolved.config_value.value if resolved else None
@@ -78,6 +85,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
         "resource_level": setting.resource_level,
         "value": value,
         "matched_scope": matched_scope,
+        "applicable": _is_applicable(setting, target.product_version_id),
         **_render_for_setting(setting, value, placeholders),
     }
 

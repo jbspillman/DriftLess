@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { ApiError, configSettings } from "../api/client";
-import type { ConfigSetting, DataType, ResourceLevel } from "../api/types";
+import { ApiError, configSettings, productVersions } from "../api/client";
+import type { ConfigSetting, DataType, ProductVersion, ResourceLevel } from "../api/types";
 import { AddSettingForm } from "./AddForms";
 import { LayersPanel } from "./LayersPanel";
 import { Indent, Row, treeFontStyle } from "./treeParts";
@@ -131,6 +131,8 @@ function SettingDetail({
   const [apiSetBody, setApiSetBody] = useState(bodyToText(setting.api_set_template?.body));
   const [controlPolicyId, setControlPolicyId] = useState(setting.external_control_policy_id ?? "");
   const [configSettingId, setConfigSettingId] = useState(setting.external_config_setting_id ?? "");
+  const [applicableVersionIds, setApplicableVersionIds] = useState<number[]>(setting.applicable_version_ids);
+  const [versionList, setVersionList] = useState<ProductVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
@@ -149,7 +151,18 @@ function SettingDetail({
     setApiSetBody(bodyToText(setting.api_set_template?.body));
     setControlPolicyId(setting.external_control_policy_id ?? "");
     setConfigSettingId(setting.external_config_setting_id ?? "");
+    setApplicableVersionIds(setting.applicable_version_ids);
   }, [setting]);
+
+  useEffect(() => {
+    productVersions.listByProduct(setting.product_id).then(setVersionList).catch(() => setVersionList([]));
+  }, [setting.product_id]);
+
+  function toggleVersion(versionId: number) {
+    setApplicableVersionIds((prev) =>
+      prev.includes(versionId) ? prev.filter((id) => id !== versionId) : [...prev, versionId],
+    );
+  }
 
   async function handleSave() {
     setError(null);
@@ -167,6 +180,7 @@ function SettingDetail({
           !cliOnly && apiSetPath ? { method: apiSetMethod, path: apiSetPath, body: parseBodyText(apiSetBody) } : null,
         external_control_policy_id: controlPolicyId || null,
         external_config_setting_id: configSettingId || null,
+        applicable_version_ids: applicableVersionIds,
       });
       await onChanged();
       showToast("Config setting saved.");
@@ -321,6 +335,37 @@ function SettingDetail({
             External Config-Setting ID
             <input value={configSettingId} disabled={!canEdit} onChange={(e) => setConfigSettingId(e.target.value)} style={inputStyle} />
           </label>
+        </div>
+        <div>
+          <div>Applicable versions</div>
+          <p style={{ color: "#666", fontSize: "0.85rem", margin: "0.15rem 0 0.4rem" }}>
+            Leave none checked to default to whichever is the latest version of this product -
+            {applicableVersionIds.length === 0 && (
+              <>
+                {" "}
+                currently{" "}
+                <strong>
+                  {versionList.find((v) => setting.effective_applicable_version_ids.includes(v.id))?.version ?? "n/a"}
+                </strong>
+                .
+              </>
+            )}
+            {applicableVersionIds.length > 0 && " check specific versions to restrict this setting to just those."}
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+            {versionList.map((v) => (
+              <label key={v.id} style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontFamily: "monospace" }}>
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  checked={applicableVersionIds.includes(v.id)}
+                  onChange={() => toggleVersion(v.id)}
+                />
+                {v.version}
+              </label>
+            ))}
+            {versionList.length === 0 && <span style={{ color: "#999" }}>No versions defined for this product yet.</span>}
+          </div>
         </div>
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}

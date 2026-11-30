@@ -307,7 +307,10 @@ export function AddSettingForm({
           ))}
         </select>
       </label>
-      <p style={{ color: "#666", fontSize: "0.85rem" }}>Templates and external IDs can be filled in after creation.</p>
+      <p style={{ color: "#666", fontSize: "0.85rem" }}>
+        Templates, external IDs, and applicable versions (defaults to the latest version) can be filled in after
+        creation.
+      </p>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
         <button type="submit">Create</button>

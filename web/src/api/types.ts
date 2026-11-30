@@ -30,6 +30,9 @@ export type ConfigSetting = {
   external_control_policy_id: string | null;
   external_config_setting_id: string | null;
   has_api: boolean;
+  // Empty = defaults to the latest version of this setting's product.
+  applicable_version_ids: number[];
+  effective_applicable_version_ids: number[];
 };
 
 export type ConfigValue = {
@@ -64,6 +67,7 @@ export type ResolvedSetting = {
   resource_level: ResourceLevel;
   value: unknown;
   matched_scope: MatchedScope | null;
+  applicable: boolean;
   api_get: ApiTemplate | null;
   api_set: ApiTemplate | null;
   cli_get: string | null;
