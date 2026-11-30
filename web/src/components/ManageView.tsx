@@ -5,6 +5,7 @@ import { AddClusterForm, AddCodeNameForm, AddNamespaceForm, AddVersionForm } fro
 import { CodeNameForm } from "./CodeNameForm";
 import { SettingsForProductPanel } from "./SettingsForProductPanel";
 import { TreeNav, type SelectedNode } from "./TreeNav";
+import { useToast } from "../context/ToastContext";
 
 type AddMode =
   | { type: "region" }
@@ -347,6 +348,7 @@ function ProductDetail({
   const [error, setError] = useState<string | null>(null);
   const [copyTargets, setCopyTargets] = useState<Record<number, string>>({});
   const [copyStatus, setCopyStatus] = useState<Record<number, string>>({});
+  const { showToast } = useToast();
 
   async function refreshVersions() {
     const list = await productVersions.listByProduct(productId);
@@ -363,6 +365,7 @@ function ProductDetail({
       await productVersions.remove(versionId);
       await refreshVersions();
       onChanged();
+      showToast("Product version deleted.");
     } catch {
       setError("Delete failed - it may still be referenced by a File Cluster or layered override.");
     }
@@ -475,6 +478,7 @@ function ClusterDetail({
   }, [clusterId]);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     if (cluster) setName(cluster.name);
@@ -486,6 +490,7 @@ function ClusterDetail({
     try {
       await fileClusters.update(clusterId, { name });
       onChanged();
+      showToast("File cluster saved.");
     } catch {
       setError("Save failed");
     }
@@ -497,6 +502,7 @@ function ClusterDetail({
       await fileClusters.remove(clusterId);
       onChanged();
       onDeleted();
+      showToast("File cluster deleted.");
     } catch {
       setError("Delete failed");
     }
@@ -548,6 +554,7 @@ function NamespaceDetail({
   }, [namespaceId]);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     if (namespace) setName(namespace.name);
@@ -559,6 +566,7 @@ function NamespaceDetail({
     try {
       await namespaces.update(namespaceId, { name });
       onChanged();
+      showToast("Namespace saved.");
     } catch {
       setError("Save failed");
     }
@@ -570,6 +578,7 @@ function NamespaceDetail({
       await namespaces.remove(namespaceId);
       onChanged();
       onDeleted();
+      showToast("Namespace deleted.");
     } catch {
       setError("Delete failed");
     }

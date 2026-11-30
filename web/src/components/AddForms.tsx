@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, environments, productVersions, products, usecases } from "../api/client";
 import type { DataType, Environment, NamespaceType, Product, ProductVersion, ResourceLevel, UseCase } from "../api/types";
+import { useToast } from "../context/ToastContext";
 
 export function AddCodeNameForm({
   title,
@@ -14,12 +15,14 @@ export function AddCodeNameForm({
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     try {
       await onAdd({ code, name });
+      showToast(`${title} created.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -56,12 +59,14 @@ export function AddVersionForm({
 }) {
   const [version, setVersion] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     try {
       await onAdd({ version });
+      showToast("Product version created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -100,6 +105,7 @@ export function AddClusterForm({
   const [versionList, setVersionList] = useState<ProductVersion[]>([]);
   const [environmentList, setEnvironmentList] = useState<Environment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     products.list().then(setProductList).catch(() => setProductList([]));
@@ -120,6 +126,7 @@ export function AddClusterForm({
     setError(null);
     try {
       await onAdd({ name, product_version_id: Number(versionId), environment_id: Number(environmentId) });
+      showToast("File cluster created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -188,6 +195,7 @@ export function AddNamespaceForm({
   const [usecaseId, setUsecaseId] = useState("");
   const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
@@ -198,6 +206,7 @@ export function AddNamespaceForm({
     setError(null);
     try {
       await onAdd({ name, type, usecase_id: usecaseId ? Number(usecaseId) : null });
+      showToast("Namespace created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -254,12 +263,14 @@ export function AddSettingForm({
   const [dataType, setDataType] = useState<DataType>("bool");
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>("namespace");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     try {
       await onAdd({ key, display_name: displayName, data_type: dataType, resource_level: resourceLevel });
+      showToast("Config setting created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }

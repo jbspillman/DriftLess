@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, configValues, environments as environmentsApi, productVersions, regions, sites, usecases } from "../api/client";
 import type { ConfigSetting, ConfigValue, Environment, NamespaceType, ProductVersion, Region, Site, UseCase } from "../api/types";
+import { useToast } from "../context/ToastContext";
 
 function scopeSummary(cv: ConfigValue, lookups: Lookups): string {
   const parts: string[] = [];
@@ -28,6 +29,7 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
   const [lookups, setLookups] = useState<Lookups>({ regions: [], sites: [], usecases: [], environments: [], versions: [] });
   const [showAdd, setShowAdd] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   async function refresh() {
     const vals = await configValues.listBySetting(setting.id);
@@ -55,6 +57,7 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
     try {
       await configValues.remove(id);
       await refresh();
+      showToast("Override removed.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed");
     }
@@ -136,6 +139,7 @@ function AddLayerForm({
   const [value, setValue] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const filteredSites = regionId ? lookups.sites.filter((s) => s.region_id === Number(regionId)) : lookups.sites;
 
@@ -162,6 +166,7 @@ function AddLayerForm({
         notes: notes || null,
       });
       await onAdded();
+      showToast("Override added.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid value or create failed");
     }

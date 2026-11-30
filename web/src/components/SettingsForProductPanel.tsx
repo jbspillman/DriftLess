@@ -4,6 +4,7 @@ import type { ConfigSetting, DataType, ResourceLevel } from "../api/types";
 import { AddSettingForm } from "./AddForms";
 import { LayersPanel } from "./LayersPanel";
 import { Indent, Row, treeFontStyle } from "./treeParts";
+import { useToast } from "../context/ToastContext";
 
 const RESOURCE_LEVEL_ORDER: ResourceLevel[] = ["cluster", "namespace", "storage_pool", "path", "share_export"];
 
@@ -39,7 +40,7 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
 
   return (
     <div style={{ display: "flex", gap: "1.5rem" }}>
-      <div style={{ width: 280, ...treeFontStyle }}>
+      <div style={{ width: 420, ...treeFontStyle }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <strong style={{ letterSpacing: "0.02em" }}>Settings</strong>
           {canEdit && (
@@ -131,6 +132,7 @@ function SettingDetail({
   const [controlPolicyId, setControlPolicyId] = useState(setting.external_control_policy_id ?? "");
   const [configSettingId, setConfigSettingId] = useState(setting.external_config_setting_id ?? "");
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     setKey(setting.key);
@@ -167,6 +169,7 @@ function SettingDetail({
         external_config_setting_id: configSettingId || null,
       });
       await onChanged();
+      showToast("Config setting saved.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid template JSON or save failed");
     }
@@ -186,6 +189,7 @@ function SettingDetail({
     try {
       await configSettings.update(setting.id, { api_get_template: null, api_set_template: null });
       await onChanged();
+      showToast("Marked CLI-only.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to update CLI-only flag");
     }
@@ -197,6 +201,7 @@ function SettingDetail({
       await configSettings.remove(setting.id);
       await onChanged();
       onDeleted();
+      showToast("Config setting deleted.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed");
     }
@@ -205,7 +210,7 @@ function SettingDetail({
   return (
     <div>
       <h2>Config Setting</h2>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 500 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 700 }}>
         <label>
           Key
           <input value={key} disabled={!canEdit} onChange={(e) => setKey(e.target.value)} style={monoInputStyle} />

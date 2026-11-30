@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
+import { useToast } from "../context/ToastContext";
 
 type Entity = { id: number; code: string; name: string };
 
@@ -22,6 +23,7 @@ export function CodeNameForm<T extends Entity>({
   const [name, setName] = useState(entity.name);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { showToast } = useToast();
 
   useEffect(() => {
     setCode(entity.code);
@@ -33,6 +35,7 @@ export function CodeNameForm<T extends Entity>({
     setSaving(true);
     try {
       await onSave({ code, name });
+      showToast(`${title} saved.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Save failed");
     } finally {
@@ -45,6 +48,7 @@ export function CodeNameForm<T extends Entity>({
     setError(null);
     try {
       await onDelete();
+      showToast(`${title} deleted.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed");
     }

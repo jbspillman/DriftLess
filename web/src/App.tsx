@@ -1,6 +1,7 @@
 import { AppShell } from "./components/AppShell";
 import { LoginPage } from "./components/LoginPage";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -11,7 +12,9 @@ function AppContent() {
 function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </AuthProvider>
   );
 }
