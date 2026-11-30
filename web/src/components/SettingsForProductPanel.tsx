@@ -339,18 +339,8 @@ function SettingDetail({
         <div>
           <div>Applicable versions</div>
           <p style={{ color: "#666", fontSize: "0.85rem", margin: "0.15rem 0 0.4rem" }}>
-            Leave none checked to default to whichever is the latest version of this product -
-            {applicableVersionIds.length === 0 && (
-              <>
-                {" "}
-                currently{" "}
-                <strong>
-                  {versionList.find((v) => setting.effective_applicable_version_ids.includes(v.id))?.version ?? "n/a"}
-                </strong>
-                .
-              </>
-            )}
-            {applicableVersionIds.length > 0 && " check specific versions to restrict this setting to just those."}
+            Leave none checked to apply to every version of this product.
+            {applicableVersionIds.length > 0 && " Checking specific versions restricts this setting to just those."}
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
             {versionList.map((v) => (

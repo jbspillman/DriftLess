@@ -26,7 +26,7 @@ class ConfigSettingCreate(BaseModel):
     cli_set_template: str | None = None
     external_control_policy_id: str | None = None
     external_config_setting_id: str | None = None
-    # Empty/omitted = defaults to the latest version of this setting's product.
+    # Empty/omitted = applies to every version of this setting's product.
     applicable_version_ids: list[int] = []
 
 

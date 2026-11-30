@@ -4,7 +4,6 @@ from sqlalchemy import Column, ForeignKey, JSON, String, Table, Text, UniqueCons
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
-from app.core.versioning import latest_version
 
 
 class DataType(str, enum.Enum):
@@ -29,8 +28,8 @@ class ResourceLevel(str, enum.Enum):
     SHARE_EXPORT = "share_export"
 
 
-# Which ProductVersions a setting explicitly applies to (empty = "defaults
-# to whichever is the latest version of the setting's product" - see
+# Which ProductVersions a setting explicitly applies to (empty = "applies
+# to every version of the setting's product" - see
 # ConfigSetting.effective_applicable_version_ids). Applies the same way
 # regardless of product (ONTAP, OneFS, or anything added later).
 config_setting_applicable_versions = Table(
@@ -75,8 +74,7 @@ class ConfigSetting(Base):
     @property
     def effective_applicable_version_ids(self) -> list[int]:
         """What this setting actually applies to right now: the explicit
-        list if one was set, else just the latest version of its product."""
+        list if one was set, else every version of its product (unset = all)."""
         if self.applicable_versions:
             return [v.id for v in self.applicable_versions]
-        latest = latest_version(self.product.versions)
-        return [latest.id] if latest else []
+        return [v.id for v in self.product.versions]
