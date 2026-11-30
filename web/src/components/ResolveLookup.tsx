@@ -27,6 +27,9 @@ export function ResolveLookup() {
 
   const [fileCluster, setFileCluster] = useState("");
   const [fileNamespace, setFileNamespace] = useState("");
+  const [adminNamespace, setAdminNamespace] = useState("");
+  const [adminNamespaceUuid, setAdminNamespaceUuid] = useState("");
+  const [dataNamespace, setDataNamespace] = useState("");
   const [fileStoragePool, setFileStoragePool] = useState("");
   const [filePath, setFilePath] = useState("");
   const [fileShareExportName, setFileShareExportName] = useState("");
@@ -77,6 +80,9 @@ export function ResolveLookup() {
         namespace_type: namespaceType || undefined,
         file_cluster: fileCluster,
         file_namespace: fileNamespace,
+        admin_namespace: adminNamespace,
+        admin_namespace_uuid: adminNamespaceUuid,
+        data_namespace: dataNamespace,
         file_storage_pool: fileStoragePool,
         file_path: filePath,
         file_share_export_name: fileShareExportName,
@@ -213,6 +219,18 @@ export function ResolveLookup() {
         <label>
           File Namespace
           <input value={fileNamespace} onChange={(e) => setFileNamespace(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Admin Namespace
+          <input value={adminNamespace} onChange={(e) => setAdminNamespace(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Admin Namespace UUID
+          <input value={adminNamespaceUuid} onChange={(e) => setAdminNamespaceUuid(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Data Namespace
+          <input value={dataNamespace} onChange={(e) => setDataNamespace(e.target.value)} style={inputStyle} />
         </label>
         <label>
           File Storage Pool

@@ -166,6 +166,9 @@ export const resolve = {
     namespace_type?: NamespaceType;
     file_cluster?: string;
     file_namespace?: string;
+    admin_namespace?: string;
+    admin_namespace_uuid?: string;
+    data_namespace?: string;
     file_storage_pool?: string;
     file_path?: string;
     file_share_export_name?: string;

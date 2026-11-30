@@ -215,3 +215,56 @@ def test_namespace_type_outweighs_usecase_but_not_product_version(client):
         },
     )
     assert resp.json()["value"] is False  # product_version (100) beats namespace_type (20)
+
+
+def test_admin_namespace_and_data_namespace_placeholders(client):
+    ctx = _setup_scope(client)
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={
+            "cli_get_template": "sim show admin={admin_namespace} data={data_namespace}p",
+        },
+    )
+    resp = client.get(
+        "/api/resolve",
+        params={"setting_id": ctx["setting"]["id"], "admin_namespace": "cluster01", "data_namespace": "svm01"},
+    )
+    data = resp.json()
+    assert data["cli_get"] == "sim show admin=cluster01 data=svm01p"
+    assert data["render_error"] is None
+
+
+def test_admin_namespace_and_file_namespace_are_independent_placeholders(client):
+    ctx = _setup_scope(client)
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={"cli_get_template": "sim show {file_namespace} vs {admin_namespace}"},
+    )
+    resp = client.get(
+        "/api/resolve",
+        params={"setting_id": ctx["setting"]["id"], "file_namespace": "generic01", "admin_namespace": "cluster01"},
+    )
+    assert resp.json()["cli_get"] == "sim show generic01 vs cluster01"
+
+
+def test_admin_namespace_uuid_placeholder_for_uuid_addressed_apis(client):
+    ctx = _setup_scope(client)
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={
+            "api_get_template": {
+                "method": "GET",
+                "path": "/api/svm/svms/{admin_namespace_uuid}",
+            }
+        },
+    )
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "admin_namespace_uuid": "7d47d9b1-0000-0000-0000-000000000000",
+        },
+    )
+    data = resp.json()
+    assert data["api_get"]["path"] == "/api/svm/svms/7d47d9b1-0000-0000-0000-000000000000"
+    assert data["render_error"] is None

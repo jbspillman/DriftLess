@@ -15,12 +15,24 @@ from app.services.resolution import ScopeTarget, render_template, resolve_settin
 
 router = APIRouter(prefix="/api/resolve", tags=["resolve"])
 
-PLACEHOLDER_PARAMS = ("file_cluster", "file_namespace", "file_storage_pool", "file_path", "file_share_export_name")
+PLACEHOLDER_PARAMS = (
+    "file_cluster",
+    "file_namespace",
+    "admin_namespace",
+    "admin_namespace_uuid",
+    "data_namespace",
+    "file_storage_pool",
+    "file_path",
+    "file_share_export_name",
+)
 
 
 def _build_placeholders(
     file_cluster: str | None,
     file_namespace: str | None,
+    admin_namespace: str | None,
+    admin_namespace_uuid: str | None,
+    data_namespace: str | None,
     file_storage_pool: str | None,
     file_path: str | None,
     file_share_export_name: str | None,
@@ -28,9 +40,17 @@ def _build_placeholders(
     # Omit unsupplied placeholders entirely (rather than defaulting to "")
     # so templates referencing them raise KeyError and surface a clear
     # render_error, instead of silently producing a broken command string.
+    # admin_namespace/data_namespace exist alongside the generic
+    # file_namespace for calls that need to reference both an admin and a
+    # data namespace in the same template (e.g. "{data_namespace}p").
+    # admin_namespace_uuid covers ONTAP REST calls that address an SVM by
+    # its UUID rather than by svm.name.
     raw = {
         "file_cluster": file_cluster,
         "file_namespace": file_namespace,
+        "admin_namespace": admin_namespace,
+        "admin_namespace_uuid": admin_namespace_uuid,
+        "data_namespace": data_namespace,
         "file_storage_pool": file_storage_pool,
         "file_path": file_path,
         "file_share_export_name": file_share_export_name,
@@ -101,6 +121,9 @@ def resolve_single(
     namespace_type: NamespaceType | None = Query(default=None),
     file_cluster: str | None = Query(default=None),
     file_namespace: str | None = Query(default=None),
+    admin_namespace: str | None = Query(default=None),
+    admin_namespace_uuid: str | None = Query(default=None),
+    data_namespace: str | None = Query(default=None),
     file_storage_pool: str | None = Query(default=None),
     file_path: str | None = Query(default=None),
     file_share_export_name: str | None = Query(default=None),
@@ -119,7 +142,16 @@ def resolve_single(
         environment_id=environment_id,
         namespace_type=namespace_type.value if namespace_type else None,
     )
-    placeholders = _build_placeholders(file_cluster, file_namespace, file_storage_pool, file_path, file_share_export_name)
+    placeholders = _build_placeholders(
+        file_cluster,
+        file_namespace,
+        admin_namespace,
+        admin_namespace_uuid,
+        data_namespace,
+        file_storage_pool,
+        file_path,
+        file_share_export_name,
+    )
     return _resolve_item(db, setting, target, placeholders)
 
 
@@ -134,6 +166,9 @@ def resolve_bulk(
     namespace_type: NamespaceType | None = Query(default=None),
     file_cluster: str | None = Query(default=None),
     file_namespace: str | None = Query(default=None),
+    admin_namespace: str | None = Query(default=None),
+    admin_namespace_uuid: str | None = Query(default=None),
+    data_namespace: str | None = Query(default=None),
     file_storage_pool: str | None = Query(default=None),
     file_path: str | None = Query(default=None),
     file_share_export_name: str | None = Query(default=None),
@@ -149,5 +184,14 @@ def resolve_bulk(
         environment_id=environment_id,
         namespace_type=namespace_type.value if namespace_type else None,
     )
-    placeholders = _build_placeholders(file_cluster, file_namespace, file_storage_pool, file_path, file_share_export_name)
+    placeholders = _build_placeholders(
+        file_cluster,
+        file_namespace,
+        admin_namespace,
+        admin_namespace_uuid,
+        data_namespace,
+        file_storage_pool,
+        file_path,
+        file_share_export_name,
+    )
     return [_resolve_item(db, setting, target, placeholders) for setting in settings]
