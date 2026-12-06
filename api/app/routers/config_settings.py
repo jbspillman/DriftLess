@@ -10,7 +10,7 @@ from app.core.deps import get_current_user, require_admin
 from app.models.catalog import Product, ProductVersion
 from app.models.config_setting import ConfigSetting, ResourceLevel
 from app.models.user import User
-from app.schemas.config_setting import ConfigSettingCreate, ConfigSettingRead, ConfigSettingUpdate
+from app.schemas.config_setting import ConfigSettingCreate, ConfigSettingDuplicateRequest, ConfigSettingRead, ConfigSettingUpdate
 
 router = APIRouter(prefix="/api/settings", tags=["config-settings"])
 
@@ -139,6 +139,53 @@ def update_setting(
         after=serialize_model(setting),
     )
     return setting
+
+
+@router.post("/{setting_id}/duplicate", response_model=ConfigSettingRead, status_code=status.HTTP_201_CREATED)
+def duplicate_setting(
+    setting_id: int,
+    payload: ConfigSettingDuplicateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+) -> ConfigSetting:
+    """Copies every field of an existing setting (templates, flags,
+    applicable versions/namespace types) onto a new one under the same
+    product with a new key - for a near-identical variant that only needs
+    minor changes afterward. Does NOT copy ConfigValue overrides - a new
+    setting starts with no values, same as creating one from scratch, so
+    Engineering still explicitly decides what it resolves to."""
+    source = _get_setting_or_404(setting_id, db)
+    _assert_key_unique(source.product_id, payload.new_key, db)
+    copy = ConfigSetting(
+        product_id=source.product_id,
+        key=payload.new_key,
+        display_name=source.display_name,
+        description=source.description,
+        data_type=source.data_type,
+        resource_level=source.resource_level,
+        api_get_template=source.api_get_template,
+        api_set_template=source.api_set_template,
+        cli_get_template=source.cli_get_template,
+        cli_set_template=source.cli_set_template,
+        external_control_policy_id=source.external_control_policy_id,
+        external_config_setting_id=source.external_config_setting_id,
+        is_dynamic_value=source.is_dynamic_value,
+        vendor_rfe_reference=source.vendor_rfe_reference,
+        vendor_rfe_expected_date=source.vendor_rfe_expected_date,
+        applicable_namespace_types=source.applicable_namespace_types,
+    )
+    copy.applicable_versions = list(source.applicable_versions)
+    db.add(copy)
+    db.commit()
+    db.refresh(copy)
+    emit_audit_event(
+        action="create",
+        entity="config-settings",
+        entity_id=copy.id,
+        actor=current_user.username,
+        after=serialize_model(copy),
+    )
+    return copy
 
 
 @router.delete("/{setting_id}", status_code=status.HTTP_204_NO_CONTENT)

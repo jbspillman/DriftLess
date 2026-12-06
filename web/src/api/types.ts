@@ -2,6 +2,13 @@ export type Region = { id: number; code: string; name: string };
 export type Site = { id: number; region_id: number; code: string; name: string };
 export type BusinessUnit = { id: number; code: string; name: string };
 export type GlobalDefault = { id: number; code: string; name: string; value: unknown; description: string | null };
+export type PlaceholderDoc = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  how_to_find: string | null;
+};
 export type UseCase = { id: number; code: string; name: string };
 export type Environment = { id: number; code: string; name: string };
 export type Product = { id: number; code: string; name: string };
@@ -52,6 +59,9 @@ export type ConfigSetting = {
   // Empty = defaults to the latest version of this setting's product.
   applicable_version_ids: number[];
   effective_applicable_version_ids: number[];
+  // Empty = applies to both admin and data namespaces.
+  applicable_namespace_types: NamespaceType[];
+  effective_applicable_namespace_types: NamespaceType[];
 };
 
 export type ConfigValue = {

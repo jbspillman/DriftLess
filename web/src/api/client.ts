@@ -10,6 +10,7 @@ import type {
   GlobalDefault,
   Namespace,
   NamespaceType,
+  PlaceholderDoc,
   Product,
   ProductVersion,
   Region,
@@ -95,6 +96,15 @@ export const globalDefaults = {
   remove: (id: number) => del(`/api/global-defaults/${id}`),
 };
 
+export const placeholderDocs = {
+  list: () => get<PlaceholderDoc[]>("/api/placeholder-docs"),
+  create: (data: { code: string; name: string; description?: string | null; how_to_find?: string | null }) =>
+    post<PlaceholderDoc>("/api/placeholder-docs", data),
+  update: (id: number, data: Partial<{ code: string; name: string; description: string | null; how_to_find: string | null }>) =>
+    put<PlaceholderDoc>(`/api/placeholder-docs/${id}`, data),
+  remove: (id: number) => del(`/api/placeholder-docs/${id}`),
+};
+
 export const usecases = {
   list: () => get<UseCase[]>("/api/usecases"),
   create: (data: { code: string; name: string }) => post<UseCase>("/api/usecases", data),
@@ -159,6 +169,7 @@ export const configSettings = {
   update: (id: number, data: Partial<Omit<ConfigSetting, "id" | "product_id" | "has_api">>) =>
     put<ConfigSetting>(`/api/settings/${id}`, data),
   remove: (id: number) => del(`/api/settings/${id}`),
+  duplicate: (id: number, newKey: string) => post<ConfigSetting>(`/api/settings/${id}/duplicate`, { new_key: newKey }),
 };
 
 export const configValues = {
@@ -183,27 +194,29 @@ export const configValues = {
 };
 
 export const resolve = {
-  bulk: (params: {
-    product_id: number;
-    region_id?: number;
-    site_id?: number;
-    business_unit_id?: number;
-    usecase_id?: number;
-    product_version_id?: number;
-    environment_id?: number;
-    namespace_type?: NamespaceType;
-    file_cluster?: string;
-    file_namespace?: string;
-    admin_namespace?: string;
-    admin_namespace_uuid?: string;
-    data_namespace?: string;
-    file_storage_pool?: string;
-    file_path?: string;
-    file_share_export_name?: string;
-  }) => {
+  // `placeholders` is an open-ended map, not an enumerated list - any key
+  // not recognized as a scope dimension by the backend is treated as a
+  // template placeholder value, so new placeholder names (documented in the
+  // Placeholders catalog) work without any client or server code change.
+  bulk: (
+    params: {
+      product_id: number;
+      region_id?: number;
+      site_id?: number;
+      business_unit_id?: number;
+      usecase_id?: number;
+      product_version_id?: number;
+      environment_id?: number;
+      namespace_type?: NamespaceType;
+    },
+    placeholders: Record<string, string> = {},
+  ) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== "") qs.set(key, String(value));
+      if (value !== undefined) qs.set(key, String(value));
+    });
+    Object.entries(placeholders).forEach(([key, value]) => {
+      if (value) qs.set(key, value);
     });
     return get<ResolvedSetting[]>(`/api/resolve/bulk?${qs.toString()}`);
   },

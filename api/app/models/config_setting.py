@@ -71,6 +71,12 @@ class ConfigSetting(Base):
     vendor_rfe_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
     vendor_rfe_expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
+    # Which NamespaceType(s) (admin/data) this setting applies to - empty/null
+    # means "applies to both", same empty-means-all rule as applicable_versions.
+    # Plain JSON list of strings (not a relationship) since NamespaceType is a
+    # fixed two-value enum, not a catalog table.
+    applicable_namespace_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
     product = relationship("Product")
     applicable_versions = relationship("ProductVersion", secondary=config_setting_applicable_versions)
 
@@ -89,3 +95,10 @@ class ConfigSetting(Base):
         if self.applicable_versions:
             return [v.id for v in self.applicable_versions]
         return [v.id for v in self.product.versions]
+
+    @property
+    def effective_applicable_namespace_types(self) -> list[str]:
+        """Explicit list if one was set, else both admin and data (unset = all)."""
+        if self.applicable_namespace_types:
+            return list(self.applicable_namespace_types)
+        return ["admin", "data"]

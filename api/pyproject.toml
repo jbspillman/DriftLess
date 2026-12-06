@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx"]
+dev = ["pytest", "httpx", "requests", "paramiko"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -147,7 +147,7 @@ def test_resolve_renders_templates_with_placeholders(client):
     assert data["render_error"] is None
 
 
-def test_missing_placeholder_reports_render_error_not_500(client):
+def test_missing_placeholder_renders_literally_instead_of_failing(client):
     ctx = _setup_scope(client)
     client.put(
         f"/api/settings/{ctx['setting']['id']}",
@@ -156,8 +156,23 @@ def test_missing_placeholder_reports_render_error_not_500(client):
 
     resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"]})
     assert resp.status_code == 200
-    assert resp.json()["cli_get"] is None
-    assert "file_namespace" in resp.json()["render_error"]
+    assert resp.json()["cli_get"] == "vserver nfs show -vserver {file_namespace}"
+    assert resp.json()["render_error"] is None
+
+
+def test_some_placeholders_supplied_others_left_literal(client):
+    ctx = _setup_scope(client)
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={"cli_get_template": "sim show {admin_namespace} vs {data_namespace}"},
+    )
+
+    resp = client.get(
+        "/api/resolve",
+        params={"setting_id": ctx["setting"]["id"], "admin_namespace": "cluster01"},
+    )
+    assert resp.json()["cli_get"] == "sim show cluster01 vs {data_namespace}"
+    assert resp.json()["render_error"] is None
 
 
 def test_bulk_resolve_returns_all_settings_for_product(client):
@@ -215,6 +230,28 @@ def test_namespace_type_outweighs_usecase_but_not_product_version(client):
         },
     )
     assert resp.json()["value"] is False  # product_version (100) beats namespace_type (20)
+
+
+def test_arbitrary_placeholder_names_work_without_backend_changes(client):
+    """Placeholders are not an enumerated list - any query param that isn't a
+    scope dimension is treated as a template placeholder, so Engineering can
+    invent new ones (documented in the Placeholders catalog) freely."""
+    ctx = _setup_scope(client)
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={"cli_get_template": "sim show {admin_namespace_ontap_name} vs {data_namespace_ontap_uuid}"},
+    )
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "admin_namespace_ontap_name": "cluster01",
+            "data_namespace_ontap_uuid": "7d47d9b1-0000-0000-0000-000000000000",
+        },
+    )
+    data = resp.json()
+    assert data["cli_get"] == "sim show cluster01 vs 7d47d9b1-0000-0000-0000-000000000000"
+    assert data["render_error"] is None
 
 
 def test_business_unit_outweighs_site_and_region_but_not_usecase(client):

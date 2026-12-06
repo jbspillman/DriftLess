@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.models.config_setting import DataType, ResourceLevel
+from app.models.namespace import NamespaceType
 
 
 class ApiTemplate(BaseModel):
@@ -32,6 +33,8 @@ class ConfigSettingCreate(BaseModel):
     vendor_rfe_expected_date: date | None = None
     # Empty/omitted = applies to every version of this setting's product.
     applicable_version_ids: list[int] = []
+    # Empty/omitted = applies to both admin and data namespaces.
+    applicable_namespace_types: list[NamespaceType] = []
 
 
 class ConfigSettingUpdate(BaseModel):
@@ -50,6 +53,11 @@ class ConfigSettingUpdate(BaseModel):
     vendor_rfe_reference: str | None = None
     vendor_rfe_expected_date: date | None = None
     applicable_version_ids: list[int] | None = None
+    applicable_namespace_types: list[NamespaceType] | None = None
+
+
+class ConfigSettingDuplicateRequest(BaseModel):
+    new_key: str
 
 
 class ConfigSettingRead(BaseModel):
@@ -73,3 +81,5 @@ class ConfigSettingRead(BaseModel):
     has_api: bool
     applicable_version_ids: list[int]
     effective_applicable_version_ids: list[int]
+    applicable_namespace_types: list[NamespaceType]
+    effective_applicable_namespace_types: list[NamespaceType]

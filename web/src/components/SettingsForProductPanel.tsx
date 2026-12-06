@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { ApiError, configSettings, productVersions } from "../api/client";
-import type { ConfigSetting, DataType, ProductVersion, ResourceLevel } from "../api/types";
+import { ApiError, configSettings, products, productVersions } from "../api/client";
+import type { ConfigSetting, DataType, NamespaceType, Product, ProductVersion, ResourceLevel } from "../api/types";
 import { AddSettingForm } from "./AddForms";
 import { LayersPanel } from "./LayersPanel";
 import { Indent, Row, treeFontStyle } from "./treeParts";
@@ -10,6 +10,7 @@ const RESOURCE_LEVEL_ORDER: ResourceLevel[] = ["cluster", "namespace", "storage_
 
 export function SettingsForProductPanel({ productId, canEdit }: { productId: number; canEdit: boolean }) {
   const [settingsList, setSettingsList] = useState<ConfigSetting[]>([]);
+  const [product, setProduct] = useState<Product | null>(null);
   const [selected, setSelected] = useState<ConfigSetting | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [expandedLevels, setExpandedLevels] = useState<Record<string, boolean>>({});
@@ -25,11 +26,23 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
     setSelected((current) => (current ? list.find((s) => s.id === current.id) ?? current : current));
   }
 
+  async function handleDuplicated(newSetting: ConfigSetting) {
+    await refresh();
+    setSelected(newSetting);
+  }
+
   useEffect(() => {
-    refresh().catch(() => setSettingsList([]));
+    refresh()
+      .then((list) => {
+        // Expand every resource-level group by default so settings are
+        // immediately visible, rather than requiring a click per level.
+        const levelsPresent = RESOURCE_LEVEL_ORDER.filter((level) => list.some((s) => s.resource_level === level));
+        setExpandedLevels(Object.fromEntries(levelsPresent.map((level) => [level, true])));
+      })
+      .catch(() => setSettingsList([]));
+    products.list().then((list) => setProduct(list.find((p) => p.id === productId) ?? null)).catch(() => setProduct(null));
     setSelected(null);
     setShowAdd(false);
-    setExpandedLevels({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
 
@@ -39,8 +52,13 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
   })).filter((group) => group.settings.length > 0);
 
   return (
-    <div style={{ display: "flex", gap: "1.5rem" }}>
+    <div style={{ display: "flex", gap: "1.5rem", alignItems: "flex-start" }}>
       <div style={{ width: 420, ...treeFontStyle }}>
+        {product && (
+          <div style={{ color: "#666", fontSize: "0.75rem", letterSpacing: "0.05em", textTransform: "uppercase" }}>
+            {product.code} - {product.name}
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <strong style={{ letterSpacing: "0.02em" }}>Settings</strong>
           {canEdit && (
@@ -84,7 +102,7 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
         {byLevel.length === 0 && <p style={{ color: "#999", margin: "0.5rem 0" }}>No settings yet.</p>}
       </div>
 
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, position: "sticky", top: "1rem", alignSelf: "flex-start" }}>
         {showAdd && (
           <AddSettingForm
             onCancel={() => setShowAdd(false)}
@@ -99,7 +117,15 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
             }}
           />
         )}
-        {selected && <SettingDetail setting={selected} canEdit={canEdit} onChanged={handleChanged} onDeleted={() => setSelected(null)} />}
+        {selected && (
+          <SettingDetail
+            setting={selected}
+            canEdit={canEdit}
+            onChanged={handleChanged}
+            onDeleted={() => setSelected(null)}
+            onDuplicated={handleDuplicated}
+          />
+        )}
         {!showAdd && !selected && <p style={{ color: "#666" }}>Pick a setting on the left to view or edit it.</p>}
       </div>
     </div>
@@ -111,12 +137,16 @@ function SettingDetail({
   canEdit,
   onChanged,
   onDeleted,
+  onDuplicated,
 }: {
   setting: ConfigSetting;
   canEdit: boolean;
   onChanged: () => Promise<void>;
   onDeleted: () => void;
+  onDuplicated: (newSetting: ConfigSetting) => Promise<void>;
 }) {
+  const [showDuplicate, setShowDuplicate] = useState(false);
+  const [duplicateKey, setDuplicateKey] = useState("");
   const [key, setKey] = useState(setting.key);
   const [displayName, setDisplayName] = useState(setting.display_name);
   const [description, setDescription] = useState(setting.description ?? "");
@@ -135,6 +165,7 @@ function SettingDetail({
   const [vendorRfeReference, setVendorRfeReference] = useState(setting.vendor_rfe_reference ?? "");
   const [vendorRfeExpectedDate, setVendorRfeExpectedDate] = useState(setting.vendor_rfe_expected_date ?? "");
   const [applicableVersionIds, setApplicableVersionIds] = useState<number[]>(setting.applicable_version_ids);
+  const [applicableNamespaceTypes, setApplicableNamespaceTypes] = useState<NamespaceType[]>(setting.applicable_namespace_types);
   const [versionList, setVersionList] = useState<ProductVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -158,6 +189,9 @@ function SettingDetail({
     setVendorRfeReference(setting.vendor_rfe_reference ?? "");
     setVendorRfeExpectedDate(setting.vendor_rfe_expected_date ?? "");
     setApplicableVersionIds(setting.applicable_version_ids);
+    setApplicableNamespaceTypes(setting.applicable_namespace_types);
+    setShowDuplicate(false);
+    setDuplicateKey("");
   }, [setting]);
 
   useEffect(() => {
@@ -170,6 +204,10 @@ function SettingDetail({
     );
   }
 
+  function toggleNamespaceType(type: NamespaceType) {
+    setApplicableNamespaceTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
+  }
+
   async function handleSave() {
     setError(null);
     try {
@@ -177,7 +215,7 @@ function SettingDetail({
         key,
         display_name: displayName,
         description: description || null,
-        data_type: dataType,
+        data_type: cliOnly ? "string" : dataType,
         resource_level: resourceLevel,
         cli_get_template: cliGet || null,
         cli_set_template: cliSet || null,
@@ -190,6 +228,7 @@ function SettingDetail({
         vendor_rfe_reference: vendorRfeReference || null,
         vendor_rfe_expected_date: vendorRfeExpectedDate || null,
         applicable_version_ids: applicableVersionIds,
+        applicable_namespace_types: applicableNamespaceTypes,
       });
       await onChanged();
       showToast("Config setting saved.");
@@ -210,11 +249,26 @@ function SettingDetail({
       return;
     }
     try {
-      await configSettings.update(setting.id, { api_get_template: null, api_set_template: null });
+      // Data type only matters for a real API JSON body - force it back to
+      // string once there's no API template to need real typing.
+      setDataType("string");
+      await configSettings.update(setting.id, { api_get_template: null, api_set_template: null, data_type: "string" });
       await onChanged();
       showToast("Marked CLI-only.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to update CLI-only flag");
+    }
+  }
+
+  async function handleDuplicate(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const copy = await configSettings.duplicate(setting.id, duplicateKey);
+      await onDuplicated(copy);
+      showToast(`Duplicated as ${copy.key}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Duplicate failed");
     }
   }
 
@@ -249,13 +303,23 @@ function SettingDetail({
         <div style={{ display: "flex", gap: "1rem" }}>
           <label style={{ flex: 1 }}>
             Data type
-            <select value={dataType} disabled={!canEdit} onChange={(e) => setDataType(e.target.value as DataType)} style={inputStyle}>
+            <select
+              value={cliOnly ? "string" : dataType}
+              disabled={!canEdit || cliOnly}
+              onChange={(e) => setDataType(e.target.value as DataType)}
+              style={inputStyle}
+            >
               {(["bool", "int", "string", "enum", "json"] as DataType[]).map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
             </select>
+            {cliOnly && (
+              <span style={{ color: "#999", fontSize: "0.8rem" }}>
+                Locked to string - only matters once this setting has an API template.
+              </span>
+            )}
           </label>
           <label style={{ flex: 1 }}>
             Resource level
@@ -324,49 +388,53 @@ function SettingDetail({
             </label>
           </div>
         )}
-        <label>
-          API GET endpoint (method is always GET)
-          <input
-            value={apiGetPath}
-            disabled={!canEdit}
-            onChange={(e) => setApiGetPath(e.target.value)}
-            style={monoInputStyle}
-            placeholder="/api/security/banner"
-          />
-        </label>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <label style={{ width: 110 }}>
-            API SET method
-            <select value={apiSetMethod} disabled={!canEdit} onChange={(e) => setApiSetMethod(e.target.value)} style={inputStyle}>
-              {["POST", "PATCH", "PUT"].map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ flex: 1 }}>
-            API SET endpoint
-            <input
-              value={apiSetPath}
-              disabled={!canEdit}
-              onChange={(e) => setApiSetPath(e.target.value)}
-              style={monoInputStyle}
-              placeholder="/api/security/banner"
-            />
-          </label>
-        </div>
-        <label>
-          API SET payload - JSON, plain text, or any other format the target API expects
-          <textarea
-            value={apiSetBody}
-            disabled={!canEdit}
-            onChange={(e) => setApiSetBody(e.target.value)}
-            rows={6}
-            style={monoTextareaStyle}
-            placeholder='{"message": "{value}"}'
-          />
-        </label>
+        {!cliOnly && (
+          <>
+            <label>
+              API GET endpoint (method is always GET)
+              <input
+                value={apiGetPath}
+                disabled={!canEdit}
+                onChange={(e) => setApiGetPath(e.target.value)}
+                style={monoInputStyle}
+                placeholder="/api/security/banner"
+              />
+            </label>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <label style={{ width: 110 }}>
+                API SET method
+                <select value={apiSetMethod} disabled={!canEdit} onChange={(e) => setApiSetMethod(e.target.value)} style={inputStyle}>
+                  {["POST", "PATCH", "PUT"].map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ flex: 1 }}>
+                API SET endpoint
+                <input
+                  value={apiSetPath}
+                  disabled={!canEdit}
+                  onChange={(e) => setApiSetPath(e.target.value)}
+                  style={monoInputStyle}
+                  placeholder="/api/security/banner"
+                />
+              </label>
+            </div>
+            <label>
+              API SET payload - JSON, plain text, or any other format the target API expects
+              <textarea
+                value={apiSetBody}
+                disabled={!canEdit}
+                onChange={(e) => setApiSetBody(e.target.value)}
+                rows={6}
+                style={monoTextareaStyle}
+                placeholder='{"message": "{value}"}'
+              />
+            </label>
+          </>
+        )}
         <div style={{ display: "flex", gap: "1rem" }}>
           <label style={{ flex: 1 }}>
             External Control-Policy ID
@@ -398,15 +466,58 @@ function SettingDetail({
             {versionList.length === 0 && <span style={{ color: "#999" }}>No versions defined for this product yet.</span>}
           </div>
         </div>
+        <div>
+          <div>Applicable namespace types</div>
+          <p style={{ color: "#666", fontSize: "0.85rem", margin: "0.15rem 0 0.4rem" }}>
+            Leave none checked to apply to both admin and data namespaces.
+            {applicableNamespaceTypes.length > 0 && " Checking a specific type restricts this setting to just that one."}
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+            {(["admin", "data"] as NamespaceType[]).map((t) => (
+              <label key={t} style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontFamily: "monospace" }}>
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  checked={applicableNamespaceTypes.includes(t)}
+                  onChange={() => toggleNamespaceType(t)}
+                />
+                {t}
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       {canEdit && (
         <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
           <button onClick={handleSave}>Save</button>
+          <button onClick={() => setShowDuplicate((v) => !v)}>{showDuplicate ? "Cancel duplicate" : "Duplicate..."}</button>
           <button onClick={handleDelete} style={{ color: "crimson" }}>
             Delete setting
           </button>
         </div>
+      )}
+      {canEdit && showDuplicate && (
+        <form onSubmit={handleDuplicate} style={{ border: "1px solid #ddd", padding: "0.75rem", marginTop: "0.5rem", maxWidth: 480 }}>
+          <p style={{ color: "#666", fontSize: "0.85rem", margin: "0 0 0.5rem" }}>
+            Copies every field on this setting (templates, flags, applicable versions/namespace types) onto a new
+            setting under the same product with the key below. Does not copy layered overrides - the new setting
+            starts with none.
+          </p>
+          <label>
+            New key
+            <input
+              value={duplicateKey}
+              onChange={(e) => setDuplicateKey(e.target.value)}
+              required
+              style={monoInputStyle}
+              placeholder="namespace.nfs.service.enabled"
+            />
+          </label>
+          <button type="submit" style={{ marginTop: "0.5rem" }}>
+            Create duplicate
+          </button>
+        </form>
       )}
 
       <LayersPanel setting={setting} canEdit={canEdit} />

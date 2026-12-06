@@ -3,6 +3,12 @@ import { useState } from "react";
 /** Shared pieces of the "JSON-explorer" tree look, used by TreeNav and anywhere else
  * (e.g. the settings list) that needs the same collapsible, monospace, guide-lined style. */
 
+/** Alphabetical-by-name sort (case-insensitive) - used so every category in the
+ * tree menu lists its items by name rather than by creation/insertion order. */
+export function byName<T extends { name: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
 export function Section({ title, onAdd, children }: { title: string; onAdd?: () => void; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: "1.25rem" }}>

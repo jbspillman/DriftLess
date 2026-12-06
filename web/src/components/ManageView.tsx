@@ -6,6 +6,7 @@ import {
   fileClusters,
   globalDefaults,
   namespaces,
+  placeholderDocs,
   products,
   productVersions,
   regions,
@@ -18,13 +19,14 @@ import type {
   FileCluster,
   GlobalDefault,
   Namespace,
+  PlaceholderDoc,
   Product,
   ProductVersion,
   Region,
   Site,
   UseCase,
 } from "../api/types";
-import { AddClusterForm, AddCodeNameForm, AddGlobalDefaultForm, AddNamespaceForm, AddVersionForm } from "./AddForms";
+import { AddClusterForm, AddCodeNameForm, AddGlobalDefaultForm, AddNamespaceForm, AddPlaceholderDocForm, AddVersionForm } from "./AddForms";
 import { CodeNameForm } from "./CodeNameForm";
 import { SettingsForProductPanel } from "./SettingsForProductPanel";
 import { TreeNav, type SelectedNode } from "./TreeNav";
@@ -35,6 +37,7 @@ type AddMode =
   | { type: "region" }
   | { type: "businessunit" }
   | { type: "globaldefault" }
+  | { type: "placeholderdoc" }
   | { type: "usecase" }
   | { type: "environment" }
   | { type: "product" }
@@ -53,7 +56,7 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <div style={{ display: "flex", gap: "1.5rem" }}>
+    <div style={{ display: "flex", gap: "1.5rem", alignItems: "flex-start" }}>
       <TreeNav
         selected={selected}
         onSelect={(node) => {
@@ -64,6 +67,7 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         onAddRegion={() => setAddMode({ type: "region" })}
         onAddBusinessUnit={() => setAddMode({ type: "businessunit" })}
         onAddGlobalDefault={() => setAddMode({ type: "globaldefault" })}
+        onAddPlaceholderDoc={() => setAddMode({ type: "placeholderdoc" })}
         onAddUseCase={() => setAddMode({ type: "usecase" })}
         onAddEnvironment={() => setAddMode({ type: "environment" })}
         onAddProduct={() => setAddMode({ type: "product" })}
@@ -71,7 +75,7 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         onAddNamespace={(clusterId) => setAddMode({ type: "namespace", clusterId })}
         refreshKey={refreshKey}
       />
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, position: "sticky", top: "1rem", alignSelf: "flex-start" }}>
         {addMode?.type === "region" && (
           <AddCodeNameForm
             title="Add Region"
@@ -104,6 +108,17 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
               bump();
               setAddMode(null);
               setSelected({ type: "globaldefault", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "placeholderdoc" && (
+          <AddPlaceholderDocForm
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await placeholderDocs.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "placeholderdoc", id: created.id });
             }}
           />
         )}
@@ -224,6 +239,9 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         )}
         {!addMode && selected?.type === "globaldefault" && (
           <GlobalDefaultDetail globalDefaultId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "placeholderdoc" && (
+          <PlaceholderDocDetail placeholderDocId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
         )}
         {!addMode && selected?.type === "usecase" && (
           <UseCaseDetail usecaseId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
@@ -447,6 +465,118 @@ function GlobalDefaultDetail({
         <label>
           Description
           <textarea value={description} disabled={!canEdit} onChange={(e) => setDescription(e.target.value)} style={inputStyle} />
+        </label>
+      </div>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {canEdit && (
+        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+          <button onClick={handleSave}>Save</button>
+          <button onClick={handleDelete} style={{ color: "crimson" }}>
+            Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlaceholderDocDetail({
+  placeholderDocId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  placeholderDocId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const placeholderDoc = useLoaded<PlaceholderDoc>(
+    () => placeholderDocs.list().then((list) => list.find((p) => p.id === placeholderDocId)!),
+    [placeholderDocId],
+  );
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [howToFind, setHowToFind] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (placeholderDoc) {
+      setCode(placeholderDoc.code);
+      setName(placeholderDoc.name);
+      setDescription(placeholderDoc.description ?? "");
+      setHowToFind(placeholderDoc.how_to_find ?? "");
+    }
+  }, [placeholderDoc]);
+
+  if (!placeholderDoc) return null;
+
+  async function handleSave() {
+    setError(null);
+    try {
+      await placeholderDocs.update(placeholderDocId, {
+        code,
+        name,
+        description: description || null,
+        how_to_find: howToFind || null,
+      });
+      onChanged();
+      showToast("Placeholder doc saved.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Save failed");
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this placeholder doc?")) return;
+    try {
+      await placeholderDocs.remove(placeholderDocId);
+      onChanged();
+      onDeleted();
+      showToast("Placeholder doc deleted.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Delete failed");
+    }
+  }
+
+  return (
+    <div>
+      <h2>Placeholder</h2>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 480 }}>
+        <label>
+          Code (as used in templates, e.g. admin_namespace_uuid)
+          <input
+            value={code}
+            disabled={!canEdit}
+            onChange={(e) => setCode(e.target.value)}
+            style={{ ...inputStyle, fontFamily: "monospace" }}
+          />
+        </label>
+        <label>
+          Name
+          <input value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Description (what it's for)
+          <textarea
+            value={description}
+            disabled={!canEdit}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            style={inputStyle}
+          />
+        </label>
+        <label>
+          How to find it on a live system
+          <textarea
+            value={howToFind}
+            disabled={!canEdit}
+            onChange={(e) => setHowToFind(e.target.value)}
+            rows={4}
+            style={inputStyle}
+          />
         </label>
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}

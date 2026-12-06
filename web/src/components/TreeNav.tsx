@@ -5,13 +5,25 @@ import {
   fileClusters,
   globalDefaults,
   namespaces,
+  placeholderDocs,
   products,
   regions,
   sites,
   usecases,
 } from "../api/client";
-import type { BusinessUnit, Environment, FileCluster, GlobalDefault, Namespace, Product, Region, Site, UseCase } from "../api/types";
-import { AddLeaf, Indent, Muted, Row, Section, treeFontStyle } from "./treeParts";
+import type {
+  BusinessUnit,
+  Environment,
+  FileCluster,
+  GlobalDefault,
+  Namespace,
+  PlaceholderDoc,
+  Product,
+  Region,
+  Site,
+  UseCase,
+} from "../api/types";
+import { AddLeaf, byName, Indent, Muted, Row, Section, treeFontStyle } from "./treeParts";
 
 export type SelectedNode =
   | { type: "region"; id: number }
@@ -20,6 +32,7 @@ export type SelectedNode =
   | { type: "namespace"; id: number; clusterId: number }
   | { type: "businessunit"; id: number }
   | { type: "globaldefault"; id: number }
+  | { type: "placeholderdoc"; id: number }
   | { type: "usecase"; id: number }
   | { type: "environment"; id: number }
   | { type: "product"; id: number }
@@ -32,6 +45,7 @@ type TreeNavProps = {
   onAddRegion: () => void;
   onAddBusinessUnit: () => void;
   onAddGlobalDefault: () => void;
+  onAddPlaceholderDoc: () => void;
   onAddUseCase: () => void;
   onAddEnvironment: () => void;
   onAddProduct: () => void;
@@ -41,7 +55,7 @@ type TreeNavProps = {
 };
 
 /** Refetches children for every currently-expanded id, without touching which ids are expanded. */
-function refreshExpandedMap<T>(
+function refreshExpandedMap<T extends { name: string }>(
   currentMap: Record<number, T[]>,
   fetcher: (id: number) => Promise<T[]>,
   setter: (next: Record<number, T[]>) => void,
@@ -51,7 +65,7 @@ function refreshExpandedMap<T>(
   Promise.all(ids.map((id) => fetcher(id))).then((results) => {
     const next: Record<number, T[]> = {};
     ids.forEach((id, idx) => {
-      next[id] = results[idx];
+      next[id] = byName(results[idx]);
     });
     setter(next);
   });
@@ -64,6 +78,7 @@ export function TreeNav({
   onAddRegion,
   onAddBusinessUnit,
   onAddGlobalDefault,
+  onAddPlaceholderDoc,
   onAddUseCase,
   onAddEnvironment,
   onAddProduct,
@@ -74,6 +89,7 @@ export function TreeNav({
   const [regionList, setRegionList] = useState<Region[]>([]);
   const [businessUnitList, setBusinessUnitList] = useState<BusinessUnit[]>([]);
   const [globalDefaultList, setGlobalDefaultList] = useState<GlobalDefault[]>([]);
+  const [placeholderDocList, setPlaceholderDocList] = useState<PlaceholderDoc[]>([]);
   const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
   const [environmentList, setEnvironmentList] = useState<Environment[]>([]);
   const [productList, setProductList] = useState<Product[]>([]);
@@ -83,12 +99,13 @@ export function TreeNav({
   const [expandedClusters, setExpandedClusters] = useState<Record<number, Namespace[]>>({});
 
   useEffect(() => {
-    regions.list().then(setRegionList).catch(() => setRegionList([]));
-    businessUnits.list().then(setBusinessUnitList).catch(() => setBusinessUnitList([]));
-    globalDefaults.list().then(setGlobalDefaultList).catch(() => setGlobalDefaultList([]));
-    usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
-    environmentsApi.list().then(setEnvironmentList).catch(() => setEnvironmentList([]));
-    products.list().then(setProductList).catch(() => setProductList([]));
+    regions.list().then((list) => setRegionList(byName(list))).catch(() => setRegionList([]));
+    businessUnits.list().then((list) => setBusinessUnitList(byName(list))).catch(() => setBusinessUnitList([]));
+    globalDefaults.list().then((list) => setGlobalDefaultList(byName(list))).catch(() => setGlobalDefaultList([]));
+    placeholderDocs.list().then((list) => setPlaceholderDocList(byName(list))).catch(() => setPlaceholderDocList([]));
+    usecases.list().then((list) => setUsecaseList(byName(list))).catch(() => setUsecaseList([]));
+    environmentsApi.list().then((list) => setEnvironmentList(byName(list))).catch(() => setEnvironmentList([]));
+    products.list().then((list) => setProductList(byName(list))).catch(() => setProductList([]));
   }, [refreshKey]);
 
   useEffect(() => {
@@ -109,7 +126,7 @@ export function TreeNav({
       return;
     }
     const regionSites = await sites.listByRegion(regionId);
-    setExpandedRegions({ ...expandedRegions, [regionId]: regionSites });
+    setExpandedRegions({ ...expandedRegions, [regionId]: byName(regionSites) });
   }
 
   async function toggleSite(siteId: number) {
@@ -120,7 +137,7 @@ export function TreeNav({
       return;
     }
     const clusters = await fileClusters.listBySite(siteId);
-    setExpandedSites({ ...expandedSites, [siteId]: clusters });
+    setExpandedSites({ ...expandedSites, [siteId]: byName(clusters) });
   }
 
   async function toggleCluster(clusterId: number) {
@@ -131,7 +148,7 @@ export function TreeNav({
       return;
     }
     const clusterNamespaces = await namespaces.listByCluster(clusterId);
-    setExpandedClusters({ ...expandedClusters, [clusterId]: clusterNamespaces });
+    setExpandedClusters({ ...expandedClusters, [clusterId]: byName(clusterNamespaces) });
   }
 
   const isSelected = (node: SelectedNode) =>
@@ -221,6 +238,17 @@ export function TreeNav({
             label={`${gd.code} - ${gd.name}`}
             selected={isSelected({ type: "globaldefault", id: gd.id })}
             onClick={() => onSelect({ type: "globaldefault", id: gd.id })}
+          />
+        ))}
+      </Section>
+
+      <Section title="Placeholders" onAdd={canEdit ? onAddPlaceholderDoc : undefined}>
+        {placeholderDocList.map((pd) => (
+          <Row
+            key={pd.id}
+            label={`${pd.code} - ${pd.name}`}
+            selected={isSelected({ type: "placeholderdoc", id: pd.id })}
+            onClick={() => onSelect({ type: "placeholderdoc", id: pd.id })}
           />
         ))}
       </Section>

@@ -36,6 +36,69 @@ def test_dynamic_value_and_vendor_rfe_fields_default_and_roundtrip(client):
     assert updated["vendor_rfe_expected_date"] == "2027-03-01"
 
 
+def test_duplicate_setting_copies_fields_with_new_key(client):
+    ctx = _setup(client)
+    source = client.post(
+        "/api/settings",
+        json={
+            "product_id": ctx["product"]["id"],
+            "key": "cluster.original.setting",
+            "display_name": "Original",
+            "description": "Original description",
+            "data_type": "bool",
+            "resource_level": "cluster",
+            "cli_get_template": "security login banner show",
+            "external_control_policy_id": "CTRL-1",
+            "is_dynamic_value": True,
+            "applicable_version_ids": [ctx["v910"]["id"]],
+        },
+    ).json()
+
+    resp = client.post(f"/api/settings/{source['id']}/duplicate", json={"new_key": "cluster.copied.setting"})
+    assert resp.status_code == 201
+    copy = resp.json()
+    assert copy["id"] != source["id"]
+    assert copy["key"] == "cluster.copied.setting"
+    assert copy["display_name"] == "Original"
+    assert copy["description"] == "Original description"
+    assert copy["cli_get_template"] == "security login banner show"
+    assert copy["external_control_policy_id"] == "CTRL-1"
+    assert copy["is_dynamic_value"] is True
+    assert copy["applicable_version_ids"] == [ctx["v910"]["id"]]
+
+    # editing the copy afterward doesn't affect the source
+    client.put(f"/api/settings/{copy['id']}", json={"display_name": "Copied and tweaked"})
+    source_after = client.get(f"/api/settings/{source['id']}").json()
+    assert source_after["display_name"] == "Original"
+
+
+def test_duplicate_setting_rejects_existing_key(client):
+    ctx = _setup(client)
+    source = client.post(
+        "/api/settings",
+        json={
+            "product_id": ctx["product"]["id"],
+            "key": "cluster.a.setting",
+            "display_name": "A",
+            "data_type": "bool",
+            "resource_level": "cluster",
+        },
+    ).json()
+    client.post(
+        "/api/settings",
+        json={
+            "product_id": ctx["product"]["id"],
+            "key": "cluster.b.setting",
+            "display_name": "B",
+            "data_type": "bool",
+            "resource_level": "cluster",
+        },
+    )
+
+    resp = client.post(f"/api/settings/{source['id']}/duplicate", json={"new_key": "cluster.b.setting"})
+    assert resp.status_code == 409
+
+
 def test_unset_defaults_to_all_versions(client):
     ctx = _setup(client)
     setting = client.post(

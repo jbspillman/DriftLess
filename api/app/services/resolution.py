@@ -58,25 +58,36 @@ def resolve_setting(db: Session, setting_id: int, target: ScopeTarget) -> Resolv
     return ResolvedValue(config_value=best, score=_score(best))
 
 
+class _LiteralOnMissing(dict):
+    """A format_map() mapping that leaves unsupplied placeholders as literal
+    `{name}` text instead of raising KeyError - lets a CLI/API template render
+    with whatever identifiers are known and the rest still shown as a
+    template, rather than failing outright when only some are available."""
+
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"
+
+
 def render_template(template: Any, placeholders: dict[str, str]) -> Any:
     """Fills {placeholder} slots in a CLI string or an API {method, path, body} dict."""
     if template is None:
         return None
+    mapping = _LiteralOnMissing(placeholders)
     if isinstance(template, str):
-        return template.format(**placeholders)
+        return template.format_map(mapping)
     if isinstance(template, dict):
-        rendered: dict[str, Any] = {"method": template.get("method"), "path": template.get("path", "").format(**placeholders)}
+        rendered: dict[str, Any] = {"method": template.get("method"), "path": template.get("path", "").format_map(mapping)}
         if "body" in template and template["body"] is not None:
-            rendered["body"] = _render_body(template["body"], placeholders)
+            rendered["body"] = _render_body(template["body"], mapping)
         return rendered
     return template
 
 
-def _render_body(body: Any, placeholders: dict[str, str]) -> Any:
+def _render_body(body: Any, mapping: dict[str, str]) -> Any:
     if isinstance(body, dict):
-        return {key: _render_body(val, placeholders) for key, val in body.items()}
+        return {key: _render_body(val, mapping) for key, val in body.items()}
     if isinstance(body, list):
-        return [_render_body(val, placeholders) for val in body]
+        return [_render_body(val, mapping) for val in body]
     if isinstance(body, str):
-        return body.format(**placeholders)
+        return body.format_map(mapping)
     return body

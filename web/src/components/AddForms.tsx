@@ -128,6 +128,71 @@ export function AddGlobalDefaultForm({
   );
 }
 
+export function AddPlaceholderDocForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { code: string; name: string; description: string | null; how_to_find: string | null }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [howToFind, setHowToFind] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await onAdd({ code, name, description: description || null, how_to_find: howToFind || null });
+      showToast("Placeholder doc created.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 480 }}>
+      <h2>Add Placeholder</h2>
+      <p style={{ color: "#666", fontSize: "0.85rem" }}>
+        Documents a template placeholder (e.g. <code>admin_namespace_uuid</code>) - what it means and how to find its
+        real value on a live system. Reference material only, not enforced anywhere.
+      </p>
+      <label>
+        Code (as used in templates)
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          required
+          style={{ ...inputStyle, fontFamily: "monospace" }}
+          placeholder="admin_namespace_uuid"
+        />
+      </label>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} placeholder="Admin Namespace UUID" />
+      </label>
+      <label>
+        Description (what it's for)
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} style={inputStyle} />
+      </label>
+      <label>
+        How to find it on a live system
+        <textarea value={howToFind} onChange={(e) => setHowToFind(e.target.value)} rows={4} style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function AddVersionForm({
   onAdd,
   onCancel,
@@ -344,7 +409,6 @@ export function AddNamespaceForm({
 }
 
 const RESOURCE_LEVELS: ResourceLevel[] = ["cluster", "namespace", "storage_pool", "path", "share_export"];
-const DATA_TYPES: DataType[] = ["bool", "int", "string", "enum", "json"];
 
 export function AddSettingForm({
   onAdd,
@@ -355,7 +419,6 @@ export function AddSettingForm({
 }) {
   const [key, setKey] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [dataType, setDataType] = useState<DataType>("bool");
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>("namespace");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -364,7 +427,11 @@ export function AddSettingForm({
     e.preventDefault();
     setError(null);
     try {
-      await onAdd({ key, display_name: displayName, data_type: dataType, resource_level: resourceLevel });
+      // Every setting starts CLI-only (no templates yet) - Data Type only
+      // matters once it has an API body with real typed values, so it
+      // defaults to string here and gets set properly in the detail panel
+      // once an API template is added.
+      await onAdd({ key, display_name: displayName, data_type: "string", resource_level: resourceLevel });
       showToast("Config setting created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
@@ -383,16 +450,6 @@ export function AddSettingForm({
         <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required style={inputStyle} />
       </label>
       <label>
-        Data type
-        <select value={dataType} onChange={(e) => setDataType(e.target.value as DataType)} style={inputStyle}>
-          {DATA_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
         Resource level
         <select value={resourceLevel} onChange={(e) => setResourceLevel(e.target.value as ResourceLevel)} style={inputStyle}>
           {RESOURCE_LEVELS.map((r) => (
@@ -404,7 +461,7 @@ export function AddSettingForm({
       </label>
       <p style={{ color: "#666", fontSize: "0.85rem" }}>
         Templates, external IDs, and applicable versions (defaults to the latest version) can be filled in after
-        creation.
+        creation. Data type defaults to string (CLI-only) - set it once an API template needs real typed values.
       </p>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>

@@ -290,9 +290,15 @@ function AddLayerForm({
 
   function parseValue(): unknown {
     if (setting.data_type === "bool") return value === "true";
-    if (setting.data_type === "int") return Number(value);
-    if (setting.data_type === "json") return JSON.parse(value);
-    return value;
+    // Valid-JSON-syntax check, not a data-type-specific check - if it
+    // parses as JSON (number, array, object, quoted string, ...), use that;
+    // otherwise treat it as a literal string. Same pattern as the API SET
+    // payload box (parseBodyText in SettingsForProductPanel.tsx).
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -362,16 +368,15 @@ function AddLayerForm({
               <option value="true">true</option>
               <option value="false">false</option>
             </select>
-          ) : setting.data_type === "json" ? (
+          ) : (
             <textarea
               value={value}
               onChange={(e) => setValue(e.target.value)}
               required
               rows={5}
               style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem", resize: "vertical" }}
+              placeholder='A number, "a quoted string", ["a", "list"], or an {"object"} - or just plain text, which is stored as-is.'
             />
-          ) : (
-            <input value={value} onChange={(e) => setValue(e.target.value)} style={inputStyle} required />
           )}
         </label>
       </div>

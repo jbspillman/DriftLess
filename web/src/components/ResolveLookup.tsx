@@ -5,6 +5,7 @@ import {
   environments,
   fileClusters,
   namespaces,
+  placeholderDocs,
   products,
   productVersions,
   regions,
@@ -12,6 +13,7 @@ import {
   sites,
   usecases,
 } from "../api/client";
+import { byName } from "./treeParts";
 import { prettyJson } from "../utils/json";
 import type {
   BusinessUnit,
@@ -19,6 +21,7 @@ import type {
   FileCluster,
   Namespace,
   NamespaceType,
+  PlaceholderDoc,
   Product,
   ProductVersion,
   Region,
@@ -26,6 +29,13 @@ import type {
   Site,
   UseCase,
 } from "../api/types";
+
+/** PlaceholderDoc.code is stored with the literal braces (e.g. "{admin_namespace_ontap_name}")
+ * since that's how it's typed into a template - strip them to get the actual key used for
+ * substitution and for the resolve query param. */
+function placeholderKey(code: string): string {
+  return code.replace(/[{}]/g, "");
+}
 
 function useList<T>(loader: () => Promise<T[]>, deps: unknown[] = []): T[] {
   const [items, setItems] = useState<T[]>([]);
@@ -42,6 +52,7 @@ export function ResolveLookup() {
   const usecaseList = useList<UseCase>(usecases.list);
   const environmentList = useList<Environment>(environments.list);
   const productList = useList<Product>(products.list);
+  const placeholderDocList = useList<PlaceholderDoc>(() => placeholderDocs.list().then(byName));
 
   const [regionId, setRegionId] = useState<string>("");
   const [siteId, setSiteId] = useState<string>("");
@@ -52,14 +63,15 @@ export function ResolveLookup() {
   const [environmentId, setEnvironmentId] = useState<string>("");
   const [namespaceType, setNamespaceType] = useState<"" | NamespaceType>("");
 
-  const [fileCluster, setFileCluster] = useState("");
-  const [fileNamespace, setFileNamespace] = useState("");
-  const [adminNamespace, setAdminNamespace] = useState("");
-  const [adminNamespaceUuid, setAdminNamespaceUuid] = useState("");
-  const [dataNamespace, setDataNamespace] = useState("");
-  const [fileStoragePool, setFileStoragePool] = useState("");
-  const [filePath, setFilePath] = useState("");
-  const [fileShareExportName, setFileShareExportName] = useState("");
+  // Open-ended placeholder values, keyed by bare placeholder name (no braces).
+  // Not an enumerated list - any key here just rides along as a query param,
+  // and the backend treats any non-scope query param as a placeholder.
+  const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>({});
+  const [adHocPlaceholders, setAdHocPlaceholders] = useState<{ key: string; value: string }[]>([]);
+
+  function setPlaceholder(key: string, value: string) {
+    setPlaceholderValues((prev) => ({ ...prev, [key]: value }));
+  }
 
   const [siteList, setSiteList] = useState<Site[]>([]);
   const [versionList, setVersionList] = useState<ProductVersion[]>([]);
@@ -113,6 +125,7 @@ export function ResolveLookup() {
   }, [siteId, versionList]);
 
   const selectedProduct = productList.find((p) => String(p.id) === productId);
+  const platform = selectedProduct?.code.toLowerCase() ?? "";
 
   async function handleClusterChange(newClusterId: string) {
     setClusterId(newClusterId);
@@ -123,28 +136,42 @@ export function ResolveLookup() {
     }
     const cluster = clusterList.find((c) => String(c.id) === newClusterId);
     if (!cluster) return;
-    setFileCluster(cluster.name);
+    setPlaceholder("file_cluster", cluster.name);
 
     const nsList = await namespaces.listByCluster(cluster.id).catch(() => [] as Namespace[]);
     const adminNs = nsList.find((n) => n.type === "admin");
-    if (adminNs) {
-      setAdminNamespace(adminNs.name);
-      setAdminNamespaceUuid(adminNs.uuid ?? "");
-    } else {
-      // Convention: ONTAP's admin SVM is generally named the same as the
-      // cluster; OneFS has no per-cluster admin SVM, it's always "System".
-      setAdminNamespace(selectedProduct?.code === "ONEFS" ? "System" : cluster.name);
-      setAdminNamespaceUuid("");
+    const adminName = adminNs ? adminNs.name : selectedProduct?.code === "ONEFS" ? "System" : cluster.name;
+    setPlaceholder("admin_namespace", adminName);
+    setPlaceholder(`admin_namespace_${platform}_name`, adminName);
+    if (adminNs?.uuid) {
+      setPlaceholder("admin_namespace_uuid", adminNs.uuid);
+      setPlaceholder(`admin_namespace_${platform}_uuid`, adminNs.uuid);
     }
     const dataNsList = nsList.filter((n) => n.type === "data");
     setDataNamespaceList(dataNsList);
-    setDataNamespace("");
   }
 
   function handleDataNamespaceChange(newId: string) {
     setDataNamespaceId(newId);
     const ns = dataNamespaceList.find((n) => String(n.id) === newId);
-    setDataNamespace(ns?.name ?? "");
+    if (!ns) return;
+    setPlaceholder("data_namespace", ns.name);
+    setPlaceholder(`data_namespace_${platform}_name`, ns.name);
+    if (ns.uuid) {
+      setPlaceholder(`data_namespace_${platform}_uuid`, ns.uuid);
+    }
+  }
+
+  function addAdHocPlaceholder() {
+    setAdHocPlaceholders((prev) => [...prev, { key: "", value: "" }]);
+  }
+
+  function updateAdHocPlaceholder(index: number, field: "key" | "value", value: string) {
+    setAdHocPlaceholders((prev) => prev.map((p, i) => (i === index ? { ...p, [field]: value } : p)));
+  }
+
+  function removeAdHocPlaceholder(index: number) {
+    setAdHocPlaceholders((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function handleResolve() {
@@ -155,24 +182,23 @@ export function ResolveLookup() {
     setError(null);
     setLoading(true);
     try {
-      const data = await resolve.bulk({
-        product_id: Number(productId),
-        region_id: regionId ? Number(regionId) : undefined,
-        site_id: siteId ? Number(siteId) : undefined,
-        business_unit_id: businessUnitId ? Number(businessUnitId) : undefined,
-        usecase_id: usecaseId ? Number(usecaseId) : undefined,
-        product_version_id: versionId ? Number(versionId) : undefined,
-        environment_id: environmentId ? Number(environmentId) : undefined,
-        namespace_type: namespaceType || undefined,
-        file_cluster: fileCluster,
-        file_namespace: fileNamespace,
-        admin_namespace: adminNamespace,
-        admin_namespace_uuid: adminNamespaceUuid,
-        data_namespace: dataNamespace,
-        file_storage_pool: fileStoragePool,
-        file_path: filePath,
-        file_share_export_name: fileShareExportName,
-      });
+      const allPlaceholders = { ...placeholderValues };
+      for (const { key, value } of adHocPlaceholders) {
+        if (key) allPlaceholders[key] = value;
+      }
+      const data = await resolve.bulk(
+        {
+          product_id: Number(productId),
+          region_id: regionId ? Number(regionId) : undefined,
+          site_id: siteId ? Number(siteId) : undefined,
+          business_unit_id: businessUnitId ? Number(businessUnitId) : undefined,
+          usecase_id: usecaseId ? Number(usecaseId) : undefined,
+          product_version_id: versionId ? Number(versionId) : undefined,
+          environment_id: environmentId ? Number(environmentId) : undefined,
+          namespace_type: namespaceType || undefined,
+        },
+        allPlaceholders,
+      );
       setResults(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Resolve failed");
@@ -305,8 +331,9 @@ export function ResolveLookup() {
 
       <h3 style={{ marginTop: "1.5rem" }}>Target identifiers (optional)</h3>
       <p style={{ color: "#666", fontSize: "0.9rem" }}>
-        Fill in whichever identifiers apply so rendered CLI/API calls can be filled in - leave blank for settings that
-        don't need them. Or pick a real cluster from your inventory below to auto-fill them.
+        Fill in whichever placeholders apply so rendered CLI/API calls can be filled in - leave blank for settings
+        that don't need them. Or pick a real cluster from your inventory below to auto-fill them. This list comes
+        from the Placeholders catalog (Manage tab) - add more there as new ones come up.
       </p>
 
       {siteId && productId && (
@@ -340,39 +367,53 @@ export function ResolveLookup() {
           )}
         </div>
       )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
-        <label>
-          File Cluster
-          <input value={fileCluster} onChange={(e) => setFileCluster(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          File Namespace
-          <input value={fileNamespace} onChange={(e) => setFileNamespace(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          Admin Namespace
-          <input value={adminNamespace} onChange={(e) => setAdminNamespace(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          Admin Namespace UUID
-          <input value={adminNamespaceUuid} onChange={(e) => setAdminNamespaceUuid(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          Data Namespace
-          <input value={dataNamespace} onChange={(e) => setDataNamespace(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          File Storage Pool
-          <input value={fileStoragePool} onChange={(e) => setFileStoragePool(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          File Path
-          <input value={filePath} onChange={(e) => setFilePath(e.target.value)} style={inputStyle} />
-        </label>
-        <label>
-          File Share/Export Name
-          <input value={fileShareExportName} onChange={(e) => setFileShareExportName(e.target.value)} style={inputStyle} />
-        </label>
+        {placeholderDocList.map((doc) => {
+          const key = placeholderKey(doc.code);
+          return (
+            <label key={doc.id}>
+              {doc.name}
+              <input
+                value={placeholderValues[key] ?? ""}
+                onChange={(e) => setPlaceholder(key, e.target.value)}
+                style={inputStyle}
+                placeholder={doc.code}
+              />
+              {doc.description && <span style={{ color: "#999", fontSize: "0.75rem" }}>{doc.description}</span>}
+            </label>
+          );
+        })}
+        {placeholderDocList.length === 0 && (
+          <p style={{ color: "#999", gridColumn: "1 / -1" }}>
+            No placeholders documented yet - add them under "Placeholders" in the Manage tab.
+          </p>
+        )}
+      </div>
+
+      <div style={{ marginTop: "0.75rem" }}>
+        {adHocPlaceholders.map((p, i) => (
+          <div key={i} style={{ display: "flex", gap: "0.5rem", marginBottom: "0.4rem", maxWidth: 760 }}>
+            <input
+              value={p.key}
+              onChange={(e) => updateAdHocPlaceholder(i, "key", e.target.value)}
+              style={{ ...inputStyle, flex: 1, fontFamily: "monospace" }}
+              placeholder="placeholder_name"
+            />
+            <input
+              value={p.value}
+              onChange={(e) => updateAdHocPlaceholder(i, "value", e.target.value)}
+              style={{ ...inputStyle, flex: 1 }}
+              placeholder="value"
+            />
+            <button type="button" onClick={() => removeAdHocPlaceholder(i)} style={{ color: "crimson" }}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <button type="button" onClick={addAdHocPlaceholder} style={{ fontSize: "0.85rem" }}>
+          + Add a one-off placeholder (not yet in the catalog)
+        </button>
       </div>
 
       <button onClick={handleResolve} disabled={loading} style={{ marginTop: "1.25rem", padding: "0.6rem 1.25rem" }}>
