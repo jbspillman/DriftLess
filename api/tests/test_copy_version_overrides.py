@@ -1,7 +1,7 @@
 def _setup(client):
     product = client.post("/api/products", json={"code": "ONTAP", "name": "NetApp ONTAP"}).json()
-    v1 = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1"}).json()
-    v2 = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.15.1"}).json()
+    v1 = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1", "spec_content": "openapi: 3.0.0"}).json()
+    v2 = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.15.1", "spec_content": "openapi: 3.0.0"}).json()
     setting = client.post(
         "/api/settings",
         json={
@@ -26,7 +26,7 @@ def test_rejects_same_source_and_target(client):
 def test_rejects_different_product(client):
     ctx = _setup(client)
     other_product = client.post("/api/products", json={"code": "ONEFS", "name": "Dell OneFS"}).json()
-    other_version = client.post(f"/api/products/{other_product['id']}/versions", json={"version": "9.5.0.0"}).json()
+    other_version = client.post(f"/api/products/{other_product['id']}/versions", json={"version": "9.5.0.0", "spec_content": "openapi: 3.0.0"}).json()
 
     resp = client.post(
         f"/api/product-versions/{ctx['v1']['id']}/copy-overrides-to", json={"target_version_id": other_version["id"]}

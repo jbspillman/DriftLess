@@ -1,6 +1,9 @@
 from app.core.crud import make_crud_router
-from app.models.catalog import Environment, Product, Region, UseCase
+from app.models.catalog import BusinessUnit, Environment, Product, Region, UseCase
 from app.schemas.catalog import (
+    BusinessUnitCreate,
+    BusinessUnitRead,
+    BusinessUnitUpdate,
     EnvironmentCreate,
     EnvironmentRead,
     EnvironmentUpdate,
@@ -31,6 +34,15 @@ usecases_router = make_crud_router(
     read_schema=UseCaseRead,
     prefix="/api/usecases",
     tag="usecases",
+)
+
+business_units_router = make_crud_router(
+    model=BusinessUnit,
+    create_schema=BusinessUnitCreate,
+    update_schema=BusinessUnitUpdate,
+    read_schema=BusinessUnitRead,
+    prefix="/api/business-units",
+    tag="business-units",
 )
 
 environments_router = make_crud_router(

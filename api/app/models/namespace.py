@@ -27,6 +27,9 @@ class Namespace(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     type: Mapped[str] = mapped_column(String(16), nullable=False)
     usecase_id: Mapped[int | None] = mapped_column(ForeignKey("usecases.id"), nullable=True)
+    # Recorded by hand when known (e.g. an ONTAP SVM's UUID) - DriftLess never
+    # connects to a live cluster to look this up, same as `name` above.
+    uuid: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     cluster = relationship("FileCluster", back_populates="namespaces")
     usecase = relationship("UseCase")

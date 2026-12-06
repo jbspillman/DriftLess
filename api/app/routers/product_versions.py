@@ -1,3 +1,6 @@
+import json
+
+import yaml
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,6 +36,36 @@ def _get_version_or_404(version_id: int, db: Session) -> ProductVersion:
     return version
 
 
+def _parse_spec_endpoints(spec_content: str) -> list[dict] | None:
+    """Best-effort [{method, path, summary}] extraction from a swagger/
+    OpenAPI spec's `paths` section - for Engineering to browse, never to
+    auto-decide anything. Returns None (not an error) on anything that
+    doesn't parse or doesn't look like an OpenAPI document."""
+    try:
+        document = yaml.safe_load(spec_content)
+    except yaml.YAMLError:
+        try:
+            document = json.loads(spec_content)
+        except json.JSONDecodeError:
+            return None
+    if not isinstance(document, dict):
+        return None
+    paths = document.get("paths")
+    if not isinstance(paths, dict):
+        return None
+    http_methods = {"get", "put", "post", "delete", "patch", "options", "head"}
+    endpoints: list[dict] = []
+    for path, operations in paths.items():
+        if not isinstance(operations, dict):
+            continue
+        for method, operation in operations.items():
+            if method.lower() not in http_methods:
+                continue
+            summary = operation.get("summary") if isinstance(operation, dict) else None
+            endpoints.append({"method": method.upper(), "path": path, "summary": summary})
+    return endpoints or None
+
+
 @router.get("/api/products/{product_id}/versions", response_model=list[ProductVersionRead])
 def list_versions(
     product_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
@@ -53,7 +86,9 @@ def create_version(
     current_user: User = Depends(require_admin),
 ) -> ProductVersion:
     _get_product_or_404(product_id, db)
-    version = ProductVersion(product_id=product_id, **payload.model_dump())
+    data = payload.model_dump()
+    data["spec_endpoints"] = _parse_spec_endpoints(data["spec_content"])
+    version = ProductVersion(product_id=product_id, **data)
     db.add(version)
     db.commit()
     db.refresh(version)
@@ -79,7 +114,10 @@ def update_version(
 ) -> ProductVersion:
     version = _get_version_or_404(version_id, db)
     before = serialize_model(version)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if "spec_content" in data:
+        data["spec_endpoints"] = _parse_spec_endpoints(data["spec_content"])
+    for field, value in data.items():
         setattr(version, field, value)
     db.commit()
     db.refresh(version)
@@ -136,6 +174,7 @@ def copy_overrides_to(
                 ConfigValue.setting_id == cv.setting_id,
                 ConfigValue.region_id == cv.region_id,
                 ConfigValue.site_id == cv.site_id,
+                ConfigValue.business_unit_id == cv.business_unit_id,
                 ConfigValue.usecase_id == cv.usecase_id,
                 ConfigValue.product_version_id == target.id,
                 ConfigValue.environment_id == cv.environment_id,
@@ -149,12 +188,14 @@ def copy_overrides_to(
             setting_id=cv.setting_id,
             region_id=cv.region_id,
             site_id=cv.site_id,
+            business_unit_id=cv.business_unit_id,
             usecase_id=cv.usecase_id,
             product_version_id=target.id,
             environment_id=cv.environment_id,
             namespace_type=cv.namespace_type,
             value=cv.value,
             notes=cv.notes,
+            change_request_ref=cv.change_request_ref,
             created_by=current_user.username,
         )
         db.add(new_cv)

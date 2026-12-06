@@ -55,3 +55,31 @@ def test_read_only_user_is_not_flagged_admin(read_only_client):
 def test_health_endpoint_does_not_require_auth(anonymous_client):
     resp = anonymous_client.get("/health")
     assert resp.status_code == 200
+
+
+def test_change_password_requires_correct_current_password(anonymous_client):
+    anonymous_client.post("/api/auth/register", json={"username": "pwchange", "password": "original"})
+
+    resp = anonymous_client.post(
+        "/api/auth/change-password", json={"current_password": "wrong", "new_password": "newpw"}
+    )
+    assert resp.status_code == 401
+
+    resp = anonymous_client.post(
+        "/api/auth/change-password", json={"current_password": "original", "new_password": "newpw"}
+    )
+    assert resp.status_code == 204
+
+    anonymous_client.post("/api/auth/logout")
+    resp = anonymous_client.post("/api/auth/login", json={"username": "pwchange", "password": "original"})
+    assert resp.status_code == 401
+
+    resp = anonymous_client.post("/api/auth/login", json={"username": "pwchange", "password": "newpw"})
+    assert resp.status_code == 200
+
+
+def test_change_password_requires_authentication(anonymous_client):
+    resp = anonymous_client.post(
+        "/api/auth/change-password", json={"current_password": "x", "new_password": "y"}
+    )
+    assert resp.status_code == 401

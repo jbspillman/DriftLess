@@ -1,10 +1,13 @@
 import type {
   AdminUser,
+  BusinessUnit,
   ConfigSetting,
   ConfigValue,
+  ConfigValueHistoryEntry,
   CurrentUser,
   Environment,
   FileCluster,
+  GlobalDefault,
   Namespace,
   NamespaceType,
   Product,
@@ -56,6 +59,8 @@ export const auth = {
   login: (username: string, password: string) => post<CurrentUser>("/api/auth/login", { username, password }),
   register: (username: string, password: string) => post<CurrentUser>("/api/auth/register", { username, password }),
   logout: () => post<void>("/api/auth/logout", {}),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post<void>("/api/auth/change-password", { current_password: currentPassword, new_password: newPassword }),
 };
 
 export const regions = {
@@ -71,6 +76,23 @@ export const sites = {
     post<Site>(`/api/regions/${regionId}/sites`, data),
   update: (id: number, data: Partial<{ code: string; name: string }>) => put<Site>(`/api/sites/${id}`, data),
   remove: (id: number) => del(`/api/sites/${id}`),
+};
+
+export const businessUnits = {
+  list: () => get<BusinessUnit[]>("/api/business-units"),
+  create: (data: { code: string; name: string }) => post<BusinessUnit>("/api/business-units", data),
+  update: (id: number, data: Partial<{ code: string; name: string }>) =>
+    put<BusinessUnit>(`/api/business-units/${id}`, data),
+  remove: (id: number) => del(`/api/business-units/${id}`),
+};
+
+export const globalDefaults = {
+  list: () => get<GlobalDefault[]>("/api/global-defaults"),
+  create: (data: { code: string; name: string; value: unknown; description?: string | null }) =>
+    post<GlobalDefault>("/api/global-defaults", data),
+  update: (id: number, data: Partial<{ code: string; name: string; value: unknown; description: string | null }>) =>
+    put<GlobalDefault>(`/api/global-defaults/${id}`, data),
+  remove: (id: number) => del(`/api/global-defaults/${id}`),
 };
 
 export const usecases = {
@@ -97,7 +119,7 @@ export const products = {
 
 export const productVersions = {
   listByProduct: (productId: number) => get<ProductVersion[]>(`/api/products/${productId}/versions`),
-  create: (productId: number, data: { version: string }) =>
+  create: (productId: number, data: { version: string; spec_content: string }) =>
     post<ProductVersion>(`/api/products/${productId}/versions`, data),
   remove: (id: number) => del(`/api/product-versions/${id}`),
   copyOverridesTo: (sourceVersionId: number, targetVersionId: number) =>
@@ -117,9 +139,9 @@ export const fileClusters = {
 
 export const namespaces = {
   listByCluster: (clusterId: number) => get<Namespace[]>(`/api/clusters/${clusterId}/namespaces`),
-  create: (clusterId: number, data: { name: string; type: NamespaceType; usecase_id?: number | null }) =>
+  create: (clusterId: number, data: { name: string; type: NamespaceType; usecase_id?: number | null; uuid?: string | null }) =>
     post<Namespace>(`/api/clusters/${clusterId}/namespaces`, data),
-  update: (id: number, data: Partial<{ name: string; type: NamespaceType; usecase_id: number | null }>) =>
+  update: (id: number, data: Partial<{ name: string; type: NamespaceType; usecase_id: number | null; uuid: string | null }>) =>
     put<Namespace>(`/api/namespaces/${id}`, data),
   remove: (id: number) => del(`/api/namespaces/${id}`),
 };
@@ -145,14 +167,19 @@ export const configValues = {
     setting_id: number;
     region_id?: number | null;
     site_id?: number | null;
+    business_unit_id?: number | null;
     usecase_id?: number | null;
     product_version_id?: number | null;
     environment_id?: number | null;
     namespace_type?: NamespaceType | null;
     value: unknown;
     notes?: string | null;
+    change_request_ref?: string | null;
   }) => post<ConfigValue>("/api/values", data),
   remove: (id: number) => del(`/api/values/${id}`),
+  lock: (id: number) => post<ConfigValue>(`/api/values/${id}/lock`, {}),
+  unlock: (id: number) => post<ConfigValue>(`/api/values/${id}/unlock`, {}),
+  history: (id: number) => get<ConfigValueHistoryEntry[]>(`/api/values/${id}/history`),
 };
 
 export const resolve = {
@@ -160,6 +187,7 @@ export const resolve = {
     product_id: number;
     region_id?: number;
     site_id?: number;
+    business_unit_id?: number;
     usecase_id?: number;
     product_version_id?: number;
     environment_id?: number;

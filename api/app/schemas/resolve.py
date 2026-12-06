@@ -6,6 +6,7 @@ from pydantic import BaseModel
 class MatchedScope(BaseModel):
     region_id: int | None
     site_id: int | None
+    business_unit_id: int | None
     usecase_id: int | None
     product_version_id: int | None
     environment_id: int | None

@@ -131,6 +131,9 @@ function SettingDetail({
   const [apiSetBody, setApiSetBody] = useState(bodyToText(setting.api_set_template?.body));
   const [controlPolicyId, setControlPolicyId] = useState(setting.external_control_policy_id ?? "");
   const [configSettingId, setConfigSettingId] = useState(setting.external_config_setting_id ?? "");
+  const [isDynamicValue, setIsDynamicValue] = useState(setting.is_dynamic_value);
+  const [vendorRfeReference, setVendorRfeReference] = useState(setting.vendor_rfe_reference ?? "");
+  const [vendorRfeExpectedDate, setVendorRfeExpectedDate] = useState(setting.vendor_rfe_expected_date ?? "");
   const [applicableVersionIds, setApplicableVersionIds] = useState<number[]>(setting.applicable_version_ids);
   const [versionList, setVersionList] = useState<ProductVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +154,9 @@ function SettingDetail({
     setApiSetBody(bodyToText(setting.api_set_template?.body));
     setControlPolicyId(setting.external_control_policy_id ?? "");
     setConfigSettingId(setting.external_config_setting_id ?? "");
+    setIsDynamicValue(setting.is_dynamic_value);
+    setVendorRfeReference(setting.vendor_rfe_reference ?? "");
+    setVendorRfeExpectedDate(setting.vendor_rfe_expected_date ?? "");
     setApplicableVersionIds(setting.applicable_version_ids);
   }, [setting]);
 
@@ -180,6 +186,9 @@ function SettingDetail({
           !cliOnly && apiSetPath ? { method: apiSetMethod, path: apiSetPath, body: parseBodyText(apiSetBody) } : null,
         external_control_policy_id: controlPolicyId || null,
         external_config_setting_id: configSettingId || null,
+        is_dynamic_value: isDynamicValue,
+        vendor_rfe_reference: vendorRfeReference || null,
+        vendor_rfe_expected_date: vendorRfeExpectedDate || null,
         applicable_version_ids: applicableVersionIds,
       });
       await onChanged();
@@ -279,10 +288,42 @@ function SettingDetail({
           />
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexDirection: "row" }}>
+          <input
+            type="checkbox"
+            checked={isDynamicValue}
+            disabled={!canEdit}
+            onChange={(e) => setIsDynamicValue(e.target.checked)}
+          />
+          Dynamic value (e.g. a timestamp) - never literally drift-checked, even once resolved
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexDirection: "row" }}>
           <input type="checkbox" checked={cliOnly} disabled={!canEdit} onChange={(e) => handleToggleCliOnly(e.target.checked)} />
           CLI only (no REST API) - checking this saves immediately; unchecking requires filling in
           the API templates below and clicking Save
         </label>
+        {cliOnly && (
+          <div style={{ display: "flex", gap: "1rem" }}>
+            <label style={{ flex: 1 }}>
+              Vendor RFE reference (tracking the missing API)
+              <input
+                value={vendorRfeReference}
+                disabled={!canEdit}
+                onChange={(e) => setVendorRfeReference(e.target.value)}
+                style={inputStyle}
+              />
+            </label>
+            <label style={{ flex: 1 }}>
+              Vendor RFE expected release date
+              <input
+                type="date"
+                value={vendorRfeExpectedDate}
+                disabled={!canEdit}
+                onChange={(e) => setVendorRfeExpectedDate(e.target.value)}
+                style={inputStyle}
+              />
+            </label>
+          </div>
+        )}
         <label>
           API GET endpoint (method is always GET)
           <input
@@ -389,5 +430,5 @@ function parseBodyText(text: string): unknown {
 
 function bodyToText(body: unknown): string {
   if (body === undefined || body === null) return "";
-  return typeof body === "string" ? body : JSON.stringify(body);
+  return typeof body === "string" ? body : JSON.stringify(body, null, 2);
 }

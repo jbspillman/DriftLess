@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
-import { environments as environmentsApi, fileClusters, namespaces, products, regions, sites, usecases } from "../api/client";
-import type { Environment, FileCluster, Namespace, Product, Region, Site, UseCase } from "../api/types";
+import {
+  businessUnits,
+  environments as environmentsApi,
+  fileClusters,
+  globalDefaults,
+  namespaces,
+  products,
+  regions,
+  sites,
+  usecases,
+} from "../api/client";
+import type { BusinessUnit, Environment, FileCluster, GlobalDefault, Namespace, Product, Region, Site, UseCase } from "../api/types";
 import { AddLeaf, Indent, Muted, Row, Section, treeFontStyle } from "./treeParts";
 
 export type SelectedNode =
@@ -8,6 +18,8 @@ export type SelectedNode =
   | { type: "site"; id: number; regionId: number }
   | { type: "cluster"; id: number; siteId: number }
   | { type: "namespace"; id: number; clusterId: number }
+  | { type: "businessunit"; id: number }
+  | { type: "globaldefault"; id: number }
   | { type: "usecase"; id: number }
   | { type: "environment"; id: number }
   | { type: "product"; id: number }
@@ -18,6 +30,8 @@ type TreeNavProps = {
   onSelect: (node: SelectedNode) => void;
   canEdit: boolean;
   onAddRegion: () => void;
+  onAddBusinessUnit: () => void;
+  onAddGlobalDefault: () => void;
   onAddUseCase: () => void;
   onAddEnvironment: () => void;
   onAddProduct: () => void;
@@ -48,6 +62,8 @@ export function TreeNav({
   onSelect,
   canEdit,
   onAddRegion,
+  onAddBusinessUnit,
+  onAddGlobalDefault,
   onAddUseCase,
   onAddEnvironment,
   onAddProduct,
@@ -56,6 +72,8 @@ export function TreeNav({
   refreshKey,
 }: TreeNavProps) {
   const [regionList, setRegionList] = useState<Region[]>([]);
+  const [businessUnitList, setBusinessUnitList] = useState<BusinessUnit[]>([]);
+  const [globalDefaultList, setGlobalDefaultList] = useState<GlobalDefault[]>([]);
   const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
   const [environmentList, setEnvironmentList] = useState<Environment[]>([]);
   const [productList, setProductList] = useState<Product[]>([]);
@@ -66,6 +84,8 @@ export function TreeNav({
 
   useEffect(() => {
     regions.list().then(setRegionList).catch(() => setRegionList([]));
+    businessUnits.list().then(setBusinessUnitList).catch(() => setBusinessUnitList([]));
+    globalDefaults.list().then(setGlobalDefaultList).catch(() => setGlobalDefaultList([]));
     usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
     environmentsApi.list().then(setEnvironmentList).catch(() => setEnvironmentList([]));
     products.list().then(setProductList).catch(() => setProductList([]));
@@ -180,6 +200,28 @@ export function TreeNav({
               </Indent>
             )}
           </div>
+        ))}
+      </Section>
+
+      <Section title="Business Units" onAdd={canEdit ? onAddBusinessUnit : undefined}>
+        {businessUnitList.map((bu) => (
+          <Row
+            key={bu.id}
+            label={`${bu.code} - ${bu.name}`}
+            selected={isSelected({ type: "businessunit", id: bu.id })}
+            onClick={() => onSelect({ type: "businessunit", id: bu.id })}
+          />
+        ))}
+      </Section>
+
+      <Section title="Global Defaults" onAdd={canEdit ? onAddGlobalDefault : undefined}>
+        {globalDefaultList.map((gd) => (
+          <Row
+            key={gd.id}
+            label={`${gd.code} - ${gd.name}`}
+            selected={isSelected({ type: "globaldefault", id: gd.id })}
+            onClick={() => onSelect({ type: "globaldefault", id: gd.id })}
+          />
         ))}
       </Section>
 

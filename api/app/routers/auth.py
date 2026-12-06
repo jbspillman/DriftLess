@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.audit import emit_audit_event
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.security import (
@@ -12,7 +13,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, UserRead
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, RegisterRequest, UserRead
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -66,3 +67,17 @@ def logout(response: Response) -> None:
 @router.get("/me", response_model=UserRead)
 def me(current_user: User = Depends(get_current_user)) -> dict:
     return _user_response(current_user)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    # Never log the password or its hash - just the fact that a change happened.
+    emit_audit_event(action="change-password", entity="users", entity_id=current_user.id, actor=current_user.username)

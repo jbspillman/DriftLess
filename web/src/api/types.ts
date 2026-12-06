@@ -1,14 +1,30 @@
 export type Region = { id: number; code: string; name: string };
 export type Site = { id: number; region_id: number; code: string; name: string };
+export type BusinessUnit = { id: number; code: string; name: string };
+export type GlobalDefault = { id: number; code: string; name: string; value: unknown; description: string | null };
 export type UseCase = { id: number; code: string; name: string };
 export type Environment = { id: number; code: string; name: string };
 export type Product = { id: number; code: string; name: string };
-export type ProductVersion = { id: number; product_id: number; version: string };
+export type SpecEndpoint = { method: string; path: string; summary: string | null };
+export type ProductVersion = {
+  id: number;
+  product_id: number;
+  version: string;
+  spec_content: string;
+  spec_endpoints: SpecEndpoint[] | null;
+};
 
 export type FileCluster = { id: number; name: string; site_id: number; product_version_id: number; environment_id: number };
 
 export type NamespaceType = "admin" | "data";
-export type Namespace = { id: number; cluster_id: number; name: string; type: NamespaceType; usecase_id: number | null };
+export type Namespace = {
+  id: number;
+  cluster_id: number;
+  name: string;
+  type: NamespaceType;
+  usecase_id: number | null;
+  uuid: string | null;
+};
 
 export type ResourceLevel = "cluster" | "namespace" | "storage_pool" | "path" | "share_export";
 export type DataType = "bool" | "int" | "string" | "enum" | "json";
@@ -29,6 +45,9 @@ export type ConfigSetting = {
   cli_set_template: string | null;
   external_control_policy_id: string | null;
   external_config_setting_id: string | null;
+  is_dynamic_value: boolean;
+  vendor_rfe_reference: string | null;
+  vendor_rfe_expected_date: string | null;
   has_api: boolean;
   // Empty = defaults to the latest version of this setting's product.
   applicable_version_ids: number[];
@@ -40,21 +59,38 @@ export type ConfigValue = {
   setting_id: number;
   region_id: number | null;
   site_id: number | null;
+  business_unit_id: number | null;
   usecase_id: number | null;
   product_version_id: number | null;
   environment_id: number | null;
   namespace_type: NamespaceType | null;
   value: unknown;
   notes: string | null;
+  change_request_ref: string | null;
   created_by: string;
   created_at: string;
   updated_by: string | null;
   updated_at: string | null;
+  is_locked: boolean;
+  locked_by: string | null;
+  locked_at: string | null;
+};
+
+export type ConfigValueHistoryEntry = {
+  id: number;
+  config_value_id: number;
+  value: unknown;
+  notes: string | null;
+  change_request_ref: string | null;
+  action: string;
+  by: string;
+  at: string;
 };
 
 export type MatchedScope = {
   region_id: number | null;
   site_id: number | null;
+  business_unit_id: number | null;
   usecase_id: number | null;
   product_version_id: number | null;
   environment_id: number | null;

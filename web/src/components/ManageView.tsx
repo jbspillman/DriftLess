@@ -1,14 +1,40 @@
 import { useEffect, useState } from "react";
-import { ApiError, environments, fileClusters, namespaces, products, productVersions, regions, sites, usecases } from "../api/client";
-import type { Environment, FileCluster, Namespace, Product, ProductVersion, Region, Site, UseCase } from "../api/types";
-import { AddClusterForm, AddCodeNameForm, AddNamespaceForm, AddVersionForm } from "./AddForms";
+import {
+  ApiError,
+  businessUnits,
+  environments,
+  fileClusters,
+  globalDefaults,
+  namespaces,
+  products,
+  productVersions,
+  regions,
+  sites,
+  usecases,
+} from "../api/client";
+import type {
+  BusinessUnit,
+  Environment,
+  FileCluster,
+  GlobalDefault,
+  Namespace,
+  Product,
+  ProductVersion,
+  Region,
+  Site,
+  UseCase,
+} from "../api/types";
+import { AddClusterForm, AddCodeNameForm, AddGlobalDefaultForm, AddNamespaceForm, AddVersionForm } from "./AddForms";
 import { CodeNameForm } from "./CodeNameForm";
 import { SettingsForProductPanel } from "./SettingsForProductPanel";
 import { TreeNav, type SelectedNode } from "./TreeNav";
 import { useToast } from "../context/ToastContext";
+import { prettyJson } from "../utils/json";
 
 type AddMode =
   | { type: "region" }
+  | { type: "businessunit" }
+  | { type: "globaldefault" }
   | { type: "usecase" }
   | { type: "environment" }
   | { type: "product" }
@@ -36,6 +62,8 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         }}
         canEdit={canEdit}
         onAddRegion={() => setAddMode({ type: "region" })}
+        onAddBusinessUnit={() => setAddMode({ type: "businessunit" })}
+        onAddGlobalDefault={() => setAddMode({ type: "globaldefault" })}
         onAddUseCase={() => setAddMode({ type: "usecase" })}
         onAddEnvironment={() => setAddMode({ type: "environment" })}
         onAddProduct={() => setAddMode({ type: "product" })}
@@ -53,6 +81,29 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
               bump();
               setAddMode(null);
               setSelected({ type: "region", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "businessunit" && (
+          <AddCodeNameForm
+            title="Add Business Unit"
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await businessUnits.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "businessunit", id: created.id });
+            }}
+          />
+        )}
+        {addMode?.type === "globaldefault" && (
+          <AddGlobalDefaultForm
+            onCancel={() => setAddMode(null)}
+            onAdd={async (data) => {
+              const created = await globalDefaults.create(data);
+              bump();
+              setAddMode(null);
+              setSelected({ type: "globaldefault", id: created.id });
             }}
           />
         )}
@@ -168,6 +219,12 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
         {!addMode && selected?.type === "namespace" && (
           <NamespaceDetail namespaceId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
         )}
+        {!addMode && selected?.type === "businessunit" && (
+          <BusinessUnitDetail businessUnitId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
+        {!addMode && selected?.type === "globaldefault" && (
+          <GlobalDefaultDetail globalDefaultId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
+        )}
         {!addMode && selected?.type === "usecase" && (
           <UseCaseDetail usecaseId={selected.id} canEdit={canEdit} onChanged={bump} onDeleted={() => setSelected(null)} />
         )}
@@ -268,6 +325,143 @@ function SiteDetail({
   );
 }
 
+function BusinessUnitDetail({
+  businessUnitId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  businessUnitId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const businessUnit = useLoaded<BusinessUnit>(
+    () => businessUnits.list().then((list) => list.find((b) => b.id === businessUnitId)!),
+    [businessUnitId],
+  );
+  if (!businessUnit) return null;
+  return (
+    <CodeNameForm
+      title="Business Unit"
+      entity={businessUnit}
+      canEdit={canEdit}
+      onSave={async (data) => {
+        await businessUnits.update(businessUnitId, data);
+        onChanged();
+      }}
+      onDelete={async () => {
+        await businessUnits.remove(businessUnitId);
+        onChanged();
+        onDeleted();
+      }}
+    />
+  );
+}
+
+function GlobalDefaultDetail({
+  globalDefaultId,
+  canEdit,
+  onChanged,
+  onDeleted,
+}: {
+  globalDefaultId: number;
+  canEdit: boolean;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
+  const globalDefault = useLoaded<GlobalDefault>(
+    () => globalDefaults.list().then((list) => list.find((g) => g.id === globalDefaultId)!),
+    [globalDefaultId],
+  );
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [valueText, setValueText] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (globalDefault) {
+      setCode(globalDefault.code);
+      setName(globalDefault.name);
+      setValueText(prettyJson(globalDefault.value));
+      setDescription(globalDefault.description ?? "");
+    }
+  }, [globalDefault]);
+
+  if (!globalDefault) return null;
+
+  async function handleSave() {
+    setError(null);
+    let value: unknown;
+    try {
+      value = JSON.parse(valueText);
+    } catch {
+      setError("Value must be valid JSON");
+      return;
+    }
+    try {
+      await globalDefaults.update(globalDefaultId, { code, name, value, description: description || null });
+      onChanged();
+      showToast("Global default saved.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Save failed");
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm("Delete this global default?")) return;
+    try {
+      await globalDefaults.remove(globalDefaultId);
+      onChanged();
+      onDeleted();
+      showToast("Global default deleted.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Delete failed");
+    }
+  }
+
+  return (
+    <div>
+      <h2>Global Default</h2>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 480 }}>
+        <label>
+          Code
+          <input value={code} disabled={!canEdit} onChange={(e) => setCode(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Name
+          <input value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+        </label>
+        <label>
+          Value (JSON)
+          <textarea
+            value={valueText}
+            disabled={!canEdit}
+            onChange={(e) => setValueText(e.target.value)}
+            rows={6}
+            style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem", resize: "vertical" }}
+          />
+        </label>
+        <label>
+          Description
+          <textarea value={description} disabled={!canEdit} onChange={(e) => setDescription(e.target.value)} style={inputStyle} />
+        </label>
+      </div>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {canEdit && (
+        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+          <button onClick={handleSave}>Save</button>
+          <button onClick={handleDelete} style={{ color: "crimson" }}>
+            Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function UseCaseDetail({
   usecaseId,
   canEdit,
@@ -348,6 +542,7 @@ function ProductDetail({
   const [error, setError] = useState<string | null>(null);
   const [copyTargets, setCopyTargets] = useState<Record<number, string>>({});
   const [copyStatus, setCopyStatus] = useState<Record<number, string>>({});
+  const [expandedEndpoints, setExpandedEndpoints] = useState<Record<number, boolean>>({});
   const { showToast } = useToast();
 
   async function refreshVersions() {
@@ -409,12 +604,39 @@ function ProductDetail({
               <li key={v.id} style={{ padding: "0.3rem 0", borderBottom: "1px solid #f0f0f0" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontFamily: "monospace" }}>
                   {v.version}
-                  {canEdit && (
-                    <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
-                      Remove
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <button
+                      onClick={() => setExpandedEndpoints((prev) => ({ ...prev, [v.id]: !prev[v.id] }))}
+                      style={{ fontSize: "0.8rem" }}
+                    >
+                      {expandedEndpoints[v.id] ? "Hide" : "Browse"} API endpoints ({v.spec_endpoints?.length ?? 0})
                     </button>
-                  )}
+                    {canEdit && (
+                      <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {expandedEndpoints[v.id] && (
+                  <div style={{ marginTop: "0.3rem", fontSize: "0.8rem" }}>
+                    {v.spec_endpoints && v.spec_endpoints.length > 0 ? (
+                      <ul style={{ listStyle: "none", padding: 0, margin: 0, fontFamily: "monospace" }}>
+                        {v.spec_endpoints.map((ep, idx) => (
+                          <li key={idx}>
+                            {ep.method} {ep.path}
+                            {ep.summary && <span style={{ color: "#666", fontFamily: "sans-serif" }}> - {ep.summary}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <em style={{ color: "#999" }}>
+                        No endpoints could be parsed from this version's spec - cross-check CLI-only settings manually
+                        against the raw spec if needed.
+                      </em>
+                    )}
+                  </div>
+                )}
                 {canEdit && versions.length > 1 && (
                   <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", marginTop: "0.25rem", fontSize: "0.8rem" }}>
                     <span style={{ color: "#666" }}>Copy version-specific overrides to</span>
@@ -553,18 +775,22 @@ function NamespaceDetail({
     return undefined;
   }, [namespaceId]);
   const [name, setName] = useState("");
+  const [uuid, setUuid] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
-    if (namespace) setName(namespace.name);
+    if (namespace) {
+      setName(namespace.name);
+      setUuid(namespace.uuid ?? "");
+    }
   }, [namespace]);
 
   if (!namespace) return null;
 
   async function handleSave() {
     try {
-      await namespaces.update(namespaceId, { name });
+      await namespaces.update(namespaceId, { name, uuid: uuid || null });
       onChanged();
       showToast("Namespace saved.");
     } catch {

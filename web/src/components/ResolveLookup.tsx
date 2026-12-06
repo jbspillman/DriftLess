@@ -1,6 +1,31 @@
 import { useEffect, useState } from "react";
-import { ApiError, environments, products, productVersions, regions, resolve, sites, usecases } from "../api/client";
-import type { Environment, NamespaceType, Product, ProductVersion, Region, ResolvedSetting, Site, UseCase } from "../api/types";
+import {
+  ApiError,
+  businessUnits,
+  environments,
+  fileClusters,
+  namespaces,
+  products,
+  productVersions,
+  regions,
+  resolve,
+  sites,
+  usecases,
+} from "../api/client";
+import { prettyJson } from "../utils/json";
+import type {
+  BusinessUnit,
+  Environment,
+  FileCluster,
+  Namespace,
+  NamespaceType,
+  Product,
+  ProductVersion,
+  Region,
+  ResolvedSetting,
+  Site,
+  UseCase,
+} from "../api/types";
 
 function useList<T>(loader: () => Promise<T[]>, deps: unknown[] = []): T[] {
   const [items, setItems] = useState<T[]>([]);
@@ -13,12 +38,14 @@ function useList<T>(loader: () => Promise<T[]>, deps: unknown[] = []): T[] {
 
 export function ResolveLookup() {
   const regionList = useList<Region>(regions.list);
+  const businessUnitList = useList<BusinessUnit>(businessUnits.list);
   const usecaseList = useList<UseCase>(usecases.list);
   const environmentList = useList<Environment>(environments.list);
   const productList = useList<Product>(products.list);
 
   const [regionId, setRegionId] = useState<string>("");
   const [siteId, setSiteId] = useState<string>("");
+  const [businessUnitId, setBusinessUnitId] = useState<string>("");
   const [usecaseId, setUsecaseId] = useState<string>("");
   const [productId, setProductId] = useState<string>("");
   const [versionId, setVersionId] = useState<string>("");
@@ -39,6 +66,11 @@ export function ResolveLookup() {
   const [results, setResults] = useState<ResolvedSetting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [clusterId, setClusterId] = useState("");
+  const [clusterList, setClusterList] = useState<FileCluster[]>([]);
+  const [dataNamespaceList, setDataNamespaceList] = useState<Namespace[]>([]);
+  const [dataNamespaceId, setDataNamespaceId] = useState("");
 
   useEffect(() => {
     // Only (re)fetches the list for the dropdown - does NOT clear siteId,
@@ -62,6 +94,59 @@ export function ResolveLookup() {
     productVersions.listByProduct(Number(productId)).then(setVersionList).catch(() => setVersionList([]));
   }, [productId]);
 
+  useEffect(() => {
+    // Clusters belonging to the selected Site, narrowed to the selected
+    // Product's versions (a cluster is only relevant here if it's running
+    // the platform you're resolving settings for).
+    setClusterId("");
+    setDataNamespaceList([]);
+    setDataNamespaceId("");
+    if (!siteId || versionList.length === 0) {
+      setClusterList([]);
+      return;
+    }
+    const versionIds = new Set(versionList.map((v) => v.id));
+    fileClusters
+      .listBySite(Number(siteId))
+      .then((list) => setClusterList(list.filter((c) => versionIds.has(c.product_version_id))))
+      .catch(() => setClusterList([]));
+  }, [siteId, versionList]);
+
+  const selectedProduct = productList.find((p) => String(p.id) === productId);
+
+  async function handleClusterChange(newClusterId: string) {
+    setClusterId(newClusterId);
+    setDataNamespaceId("");
+    if (!newClusterId) {
+      setDataNamespaceList([]);
+      return;
+    }
+    const cluster = clusterList.find((c) => String(c.id) === newClusterId);
+    if (!cluster) return;
+    setFileCluster(cluster.name);
+
+    const nsList = await namespaces.listByCluster(cluster.id).catch(() => [] as Namespace[]);
+    const adminNs = nsList.find((n) => n.type === "admin");
+    if (adminNs) {
+      setAdminNamespace(adminNs.name);
+      setAdminNamespaceUuid(adminNs.uuid ?? "");
+    } else {
+      // Convention: ONTAP's admin SVM is generally named the same as the
+      // cluster; OneFS has no per-cluster admin SVM, it's always "System".
+      setAdminNamespace(selectedProduct?.code === "ONEFS" ? "System" : cluster.name);
+      setAdminNamespaceUuid("");
+    }
+    const dataNsList = nsList.filter((n) => n.type === "data");
+    setDataNamespaceList(dataNsList);
+    setDataNamespace("");
+  }
+
+  function handleDataNamespaceChange(newId: string) {
+    setDataNamespaceId(newId);
+    const ns = dataNamespaceList.find((n) => String(n.id) === newId);
+    setDataNamespace(ns?.name ?? "");
+  }
+
   async function handleResolve() {
     if (!productId) {
       setError("Pick a Product first.");
@@ -74,6 +159,7 @@ export function ResolveLookup() {
         product_id: Number(productId),
         region_id: regionId ? Number(regionId) : undefined,
         site_id: siteId ? Number(siteId) : undefined,
+        business_unit_id: businessUnitId ? Number(businessUnitId) : undefined,
         usecase_id: usecaseId ? Number(usecaseId) : undefined,
         product_version_id: versionId ? Number(versionId) : undefined,
         environment_id: environmentId ? Number(environmentId) : undefined,
@@ -149,6 +235,17 @@ export function ResolveLookup() {
           </select>
         </label>
         <label>
+          Business Unit
+          <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {businessUnitList.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           UseCase / Pattern
           <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
             <option value="">(any)</option>
@@ -209,8 +306,40 @@ export function ResolveLookup() {
       <h3 style={{ marginTop: "1.5rem" }}>Target identifiers (optional)</h3>
       <p style={{ color: "#666", fontSize: "0.9rem" }}>
         Fill in whichever identifiers apply so rendered CLI/API calls can be filled in - leave blank for settings that
-        don't need them.
+        don't need them. Or pick a real cluster from your inventory below to auto-fill them.
       </p>
+
+      {siteId && productId && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760, marginBottom: "0.75rem" }}>
+          <label>
+            Cluster (from inventory)
+            <select value={clusterId} onChange={(e) => handleClusterChange(e.target.value)} style={selectStyle}>
+              <option value="">(none - fill in manually below)</option>
+              {clusterList.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            {clusterList.length === 0 && (
+              <span style={{ color: "#999", fontSize: "0.8rem" }}>No clusters at this Site for this Product/version.</span>
+            )}
+          </label>
+          {dataNamespaceList.length > 0 && (
+            <label>
+              Data Namespace (from inventory)
+              <select value={dataNamespaceId} onChange={(e) => handleDataNamespaceChange(e.target.value)} style={selectStyle}>
+                <option value="">(none)</option>
+                {dataNamespaceList.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
         <label>
           File Cluster
@@ -268,7 +397,9 @@ export function ResolveLookup() {
                 <td style={tdStyle}>{r.setting_key}</td>
                 <td style={tdStyle}>{r.resource_level}</td>
                 <td style={tdStyle}>{r.applicable ? "yes" : "no (version)"}</td>
-                <td style={tdStyle}>{r.value === null ? <em>unset</em> : JSON.stringify(r.value)}</td>
+                <td style={tdStyle}>
+                  {r.value === null ? <em>unset</em> : <pre style={jsonPreStyle}>{prettyJson(r.value)}</pre>}
+                </td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_get ?? "-"}</td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_set ?? "-"}</td>
                 <td style={{ ...tdStyle, color: "#b45309" }}>{r.render_error ?? ""}</td>
@@ -285,3 +416,10 @@ const selectStyle: React.CSSProperties = { display: "block", width: "100%", padd
 const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
 const thStyle: React.CSSProperties = { textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.4rem" };
 const tdStyle: React.CSSProperties = { borderBottom: "1px solid #eee", padding: "0.4rem", verticalAlign: "top" };
+const jsonPreStyle: React.CSSProperties = {
+  margin: 0,
+  fontFamily: "monospace",
+  fontSize: "0.8rem",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-word",
+};

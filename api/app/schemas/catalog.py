@@ -53,6 +53,23 @@ class UseCaseRead(BaseModel):
     name: str
 
 
+class BusinessUnitCreate(BaseModel):
+    code: str
+    name: str
+
+
+class BusinessUnitUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class BusinessUnitRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    code: str
+    name: str
+
+
 class EnvironmentCreate(BaseModel):
     code: str
     name: str
@@ -89,10 +106,18 @@ class ProductRead(BaseModel):
 
 class ProductVersionCreate(BaseModel):
     version: str
+    spec_content: str
 
 
 class ProductVersionUpdate(BaseModel):
     version: str | None = None
+    spec_content: str | None = None
+
+
+class ProductVersionEndpoint(BaseModel):
+    method: str
+    path: str
+    summary: str | None = None
 
 
 class ProductVersionRead(BaseModel):
@@ -100,6 +125,8 @@ class ProductVersionRead(BaseModel):
     id: int
     product_id: int
     version: str
+    spec_content: str
+    spec_endpoints: list[ProductVersionEndpoint] | None
 
 
 class CopyVersionOverridesRequest(BaseModel):

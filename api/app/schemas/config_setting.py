@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -26,6 +27,9 @@ class ConfigSettingCreate(BaseModel):
     cli_set_template: str | None = None
     external_control_policy_id: str | None = None
     external_config_setting_id: str | None = None
+    is_dynamic_value: bool = False
+    vendor_rfe_reference: str | None = None
+    vendor_rfe_expected_date: date | None = None
     # Empty/omitted = applies to every version of this setting's product.
     applicable_version_ids: list[int] = []
 
@@ -42,6 +46,9 @@ class ConfigSettingUpdate(BaseModel):
     cli_set_template: str | None = None
     external_control_policy_id: str | None = None
     external_config_setting_id: str | None = None
+    is_dynamic_value: bool | None = None
+    vendor_rfe_reference: str | None = None
+    vendor_rfe_expected_date: date | None = None
     applicable_version_ids: list[int] | None = None
 
 
@@ -60,6 +67,9 @@ class ConfigSettingRead(BaseModel):
     cli_set_template: str | None
     external_control_policy_id: str | None
     external_config_setting_id: str | None
+    is_dynamic_value: bool
+    vendor_rfe_reference: str | None
+    vendor_rfe_expected_date: date | None
     has_api: bool
     applicable_version_ids: list[int]
     effective_applicable_version_ids: list[int]

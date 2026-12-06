@@ -1,6 +1,7 @@
 import enum
+from datetime import date
 
-from sqlalchemy import Column, ForeignKey, JSON, String, Table, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, ForeignKey, JSON, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -59,6 +60,16 @@ class ConfigSetting(Base):
 
     external_control_policy_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     external_config_setting_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+    # Marks values (e.g. timestamps) that should never be literally
+    # drift-checked - purely documentation for whoever consumes the
+    # resolved setting, not enforced by this app.
+    is_dynamic_value: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Documents the vendor enhancement request tracking a currently-missing
+    # REST API (relevant when has_api is False) - the expected release date
+    # is Engineering's own estimate, not a vendor commitment.
+    vendor_rfe_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    vendor_rfe_expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     product = relationship("Product")
     applicable_versions = relationship("ProductVersion", secondary=config_setting_applicable_versions)

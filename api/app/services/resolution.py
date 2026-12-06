@@ -7,11 +7,14 @@ from sqlalchemy.orm import Session
 from app.models.config_value import ConfigValue
 
 # Higher weight = more specific = wins ties. All-null (global default) scores 0.
+# business_unit_id (7) sits between site_id (5) and usecase_id (10): Region <
+# Site < Business Unit < Use Case in specificity.
 DIMENSION_WEIGHTS: dict[str, int] = {
     "environment_id": 1000,
     "product_version_id": 100,
     "namespace_type": 20,
     "usecase_id": 10,
+    "business_unit_id": 7,
     "site_id": 5,
     "region_id": 1,
 }
@@ -21,6 +24,7 @@ DIMENSION_WEIGHTS: dict[str, int] = {
 class ScopeTarget:
     region_id: int | None = None
     site_id: int | None = None
+    business_unit_id: int | None = None
     usecase_id: int | None = None
     product_version_id: int | None = None
     environment_id: int | None = None

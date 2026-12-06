@@ -4,7 +4,7 @@ def _setup_scope(client):
     usecase = client.post("/api/usecases", json={"code": "UserFile", "name": "User File"}).json()
     env = client.post("/api/environments", json={"code": "PRD", "name": "Production"}).json()
     product = client.post("/api/products", json={"code": "ONTAP", "name": "NetApp ONTAP"}).json()
-    version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1"}).json()
+    version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1", "spec_content": "openapi: 3.0.0"}).json()
     setting = client.post(
         "/api/settings",
         json={
@@ -215,6 +215,55 @@ def test_namespace_type_outweighs_usecase_but_not_product_version(client):
         },
     )
     assert resp.json()["value"] is False  # product_version (100) beats namespace_type (20)
+
+
+def test_business_unit_outweighs_site_and_region_but_not_usecase(client):
+    ctx = _setup_scope(client)
+    business_unit = client.post("/api/business-units", json={"code": "CARDSVC", "name": "Card Services"}).json()
+
+    client.post(
+        "/api/values",
+        json={
+            "setting_id": ctx["setting"]["id"],
+            "region_id": ctx["region"]["id"],
+            "site_id": ctx["site"]["id"],
+            "value": False,
+        },
+    )
+    client.post(
+        "/api/values",
+        json={
+            "setting_id": ctx["setting"]["id"],
+            "business_unit_id": business_unit["id"],
+            "value": True,
+        },
+    )
+
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "region_id": ctx["region"]["id"],
+            "site_id": ctx["site"]["id"],
+            "business_unit_id": business_unit["id"],
+        },
+    )
+    assert resp.json()["value"] is True  # business_unit (7) beats site (5) and region (1)
+
+    client.post(
+        "/api/values",
+        json={"setting_id": ctx["setting"]["id"], "usecase_id": ctx["usecase"]["id"], "value": False},
+    )
+
+    resp = client.get(
+        "/api/resolve",
+        params={
+            "setting_id": ctx["setting"]["id"],
+            "business_unit_id": business_unit["id"],
+            "usecase_id": ctx["usecase"]["id"],
+        },
+    )
+    assert resp.json()["value"] is False  # usecase (10) beats business_unit (7)
 
 
 def test_admin_namespace_and_data_namespace_placeholders(client):

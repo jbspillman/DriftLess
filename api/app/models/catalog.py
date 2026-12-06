@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -35,6 +35,17 @@ class UseCase(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
+class BusinessUnit(Base):
+    """Org/compliance-driven grouping (e.g. Card Services) - independent of
+    Region (geography/regulatory), so a cluster can be scoped by both at once."""
+
+    __tablename__ = "business_units"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
 class Environment(Base):
     __tablename__ = "environments"
 
@@ -60,6 +71,14 @@ class ProductVersion(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
     version: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Required on every onboarding, even if unchanged from the prior minor
+    # release - forces a fresh verification pass rather than a silent
+    # carry-forward. Raw swagger/OpenAPI YAML or JSON text.
+    spec_content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Best-effort [{method, path, summary}] parsed from spec_content at
+    # upload time, for Engineering to browse when looking for settings that
+    # could move off CLI-only - never used to auto-decide anything.
+    spec_endpoints: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     product: Mapped["Product"] = relationship(back_populates="versions")
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { AdminPanel } from "./AdminPanel";
+import { ChangePasswordForm } from "./ChangePasswordForm";
 import { ManageView } from "./ManageView";
 import { ResolveLookup } from "./ResolveLookup";
 
@@ -12,6 +13,7 @@ const PAGE_SIDE_PADDING = "16px";
 export function AppShell() {
   const { user, logout } = useAuth();
   const [tab, setTab] = useState<"lookup" | "manage" | "admin">("lookup");
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   if (!user) return null;
 
@@ -37,9 +39,13 @@ export function AppShell() {
               {user.is_admin ? "admin" : "read-only"}
             </span>
           </div>
-          <button onClick={() => logout()} style={{ marginTop: "0.4rem" }}>
-            Log out
-          </button>
+          <div style={{ marginTop: "0.4rem", display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+            <button onClick={() => setShowChangePassword((v) => !v)}>
+              {showChangePassword ? "Cancel" : "Change password"}
+            </button>
+            <button onClick={() => logout()}>Log out</button>
+          </div>
+          {showChangePassword && <ChangePasswordForm onDone={() => setShowChangePassword(false)} />}
         </div>
       </header>
 

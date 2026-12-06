@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,6 +35,14 @@ def _assert_key_unique(product_id: int, key: str, db: Session, *, exclude_id: in
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="A setting with this key already exists for this product"
         )
+
+
+def _coerce_date_fields(data: dict) -> None:
+    """model_dump(mode="json") serializes date fields to ISO strings, but the
+    SQLite Date column expects an actual date object - convert back in place."""
+    raw = data.get("vendor_rfe_expected_date")
+    if isinstance(raw, str):
+        data["vendor_rfe_expected_date"] = date.fromisoformat(raw)
 
 
 def _resolve_applicable_versions(version_ids: list[int], product_id: int, db: Session) -> list[ProductVersion]:
@@ -78,6 +88,7 @@ def create_setting(
     _assert_product_exists(payload.product_id, db)
     _assert_key_unique(payload.product_id, payload.key, db)
     data = payload.model_dump(mode="json")
+    _coerce_date_fields(data)
     version_ids = data.pop("applicable_version_ids", [])
     versions = _resolve_applicable_versions(version_ids, payload.product_id, db)
     setting = ConfigSetting(**data)
@@ -108,6 +119,7 @@ def update_setting(
     setting = _get_setting_or_404(setting_id, db)
     before = serialize_model(setting)
     data = payload.model_dump(exclude_unset=True, mode="json")
+    _coerce_date_fields(data)
     if "key" in data and data["key"] != setting.key:
         _assert_key_unique(setting.product_id, data["key"], db, exclude_id=setting.id)
     version_ids_set = "applicable_version_ids" in data

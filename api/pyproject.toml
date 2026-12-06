@@ -12,6 +12,7 @@ dependencies = [
     "passlib[bcrypt]",
     "itsdangerous",
     "python-multipart",
+    "pyyaml",
 ]
 
 [project.optional-dependencies]

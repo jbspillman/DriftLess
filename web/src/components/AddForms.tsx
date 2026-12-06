@@ -50,14 +50,93 @@ export function AddCodeNameForm({
   );
 }
 
+export function AddGlobalDefaultForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { code: string; name: string; value: unknown; description: string | null }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [valueText, setValueText] = useState('[\n  ""\n]');
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    let value: unknown;
+    try {
+      value = JSON.parse(valueText);
+    } catch {
+      setError("Value must be valid JSON - e.g. a list of servers: [\"10.0.0.1\", \"10.0.0.2\"]");
+      return;
+    }
+    try {
+      await onAdd({ code, name, value, description: description || null });
+      showToast("Global default created.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 480 }}>
+      <h2>Add Global Default</h2>
+      <p style={{ color: "#666", fontSize: "0.85rem" }}>
+        A reusable reference value (e.g. standard NTP/DNS/LDAP servers) independent of any platform. Picking one when
+        creating a setting's override copies this value in once - it does not stay linked.
+      </p>
+      <label>
+        Code
+        <input value={code} onChange={(e) => setCode(e.target.value)} required style={inputStyle} placeholder="NTP_STD" />
+      </label>
+      <label>
+        Name
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          style={inputStyle}
+          placeholder="Standard NTP Servers"
+        />
+      </label>
+      <label>
+        Value (JSON)
+        <textarea
+          value={valueText}
+          onChange={(e) => setValueText(e.target.value)}
+          required
+          rows={6}
+          style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem", resize: "vertical" }}
+        />
+      </label>
+      <label>
+        Description
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function AddVersionForm({
   onAdd,
   onCancel,
 }: {
-  onAdd: (data: { version: string }) => Promise<unknown>;
+  onAdd: (data: { version: string; spec_content: string }) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [version, setVersion] = useState("");
+  const [specContent, setSpecContent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
@@ -65,7 +144,7 @@ export function AddVersionForm({
     e.preventDefault();
     setError(null);
     try {
-      await onAdd({ version });
+      await onAdd({ version, spec_content: specContent });
       showToast("Product version created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
@@ -78,6 +157,17 @@ export function AddVersionForm({
       <label>
         Version
         <input value={version} onChange={(e) => setVersion(e.target.value)} required style={inputStyle} />
+      </label>
+      <label>
+        Swagger/OpenAPI spec (YAML or JSON)
+        <textarea
+          value={specContent}
+          onChange={(e) => setSpecContent(e.target.value)}
+          required
+          rows={10}
+          style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.8rem", resize: "vertical" }}
+          placeholder="Required even if unchanged from the prior minor release - paste the vendor's full spec here."
+        />
       </label>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
@@ -187,12 +277,13 @@ export function AddNamespaceForm({
   onAdd,
   onCancel,
 }: {
-  onAdd: (data: { name: string; type: NamespaceType; usecase_id?: number | null }) => Promise<unknown>;
+  onAdd: (data: { name: string; type: NamespaceType; usecase_id?: number | null; uuid?: string | null }) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState("");
   const [type, setType] = useState<NamespaceType>("data");
   const [usecaseId, setUsecaseId] = useState("");
+  const [uuid, setUuid] = useState("");
   const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -205,7 +296,7 @@ export function AddNamespaceForm({
     e.preventDefault();
     setError(null);
     try {
-      await onAdd({ name, type, usecase_id: usecaseId ? Number(usecaseId) : null });
+      await onAdd({ name, type, usecase_id: usecaseId ? Number(usecaseId) : null, uuid: uuid || null });
       showToast("Namespace created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
@@ -236,6 +327,10 @@ export function AddNamespaceForm({
             </option>
           ))}
         </select>
+      </label>
+      <label>
+        UUID (optional - the real SVM/Access Zone UUID, if known; DriftLess never looks this up live)
+        <input value={uuid} onChange={(e) => setUuid(e.target.value)} style={inputStyle} />
       </label>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>

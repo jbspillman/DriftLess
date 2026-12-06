@@ -2,7 +2,7 @@ def _setup_site_and_version(client):
     region = client.post("/api/regions", json={"code": "NAMR", "name": "North America"}).json()
     site = client.post(f"/api/regions/{region['id']}/sites", json={"code": "RDU", "name": "Raleigh"}).json()
     product = client.post("/api/products", json={"code": "ONTAP", "name": "NetApp ONTAP"}).json()
-    version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1"}).json()
+    version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1", "spec_content": "openapi: 3.0.0"}).json()
     env = client.post("/api/environments", json={"code": "PRD", "name": "Production"}).json()
     return site, version, env
 
@@ -66,6 +66,23 @@ def test_namespace_crud_with_type_and_usecase(client):
 
     resp = client.delete(f"/api/namespaces/{admin_ns.json()['id']}")
     assert resp.status_code == 204
+
+
+def test_namespace_uuid_roundtrips(client):
+    site, version, env = _setup_site_and_version(client)
+    cluster = client.post(
+        f"/api/sites/{site['id']}/clusters",
+        json={"name": "cl01", "product_version_id": version["id"], "environment_id": env["id"]},
+    ).json()
+
+    admin_ns = client.post(
+        f"/api/clusters/{cluster['id']}/namespaces",
+        json={"name": "cl01", "type": "admin", "uuid": "7d47d9b1-0000-0000-0000-000000000000"},
+    ).json()
+    assert admin_ns["uuid"] == "7d47d9b1-0000-0000-0000-000000000000"
+
+    resp = client.put(f"/api/namespaces/{admin_ns['id']}", json={"uuid": "new-uuid-value"})
+    assert resp.json()["uuid"] == "new-uuid-value"
 
 
 def test_namespace_create_requires_existing_usecase(client):

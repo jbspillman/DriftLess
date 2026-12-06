@@ -94,6 +94,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
         matched_scope = {
             "region_id": cv.region_id,
             "site_id": cv.site_id,
+            "business_unit_id": cv.business_unit_id,
             "usecase_id": cv.usecase_id,
             "product_version_id": cv.product_version_id,
             "environment_id": cv.environment_id,
@@ -115,6 +116,7 @@ def resolve_single(
     setting_id: int = Query(...),
     region_id: int | None = Query(default=None),
     site_id: int | None = Query(default=None),
+    business_unit_id: int | None = Query(default=None),
     usecase_id: int | None = Query(default=None),
     product_version_id: int | None = Query(default=None),
     environment_id: int | None = Query(default=None),
@@ -137,6 +139,7 @@ def resolve_single(
     target = ScopeTarget(
         region_id=region_id,
         site_id=site_id,
+        business_unit_id=business_unit_id,
         usecase_id=usecase_id,
         product_version_id=product_version_id,
         environment_id=environment_id,
@@ -160,6 +163,7 @@ def resolve_bulk(
     product_id: int = Query(...),
     region_id: int | None = Query(default=None),
     site_id: int | None = Query(default=None),
+    business_unit_id: int | None = Query(default=None),
     usecase_id: int | None = Query(default=None),
     product_version_id: int | None = Query(default=None),
     environment_id: int | None = Query(default=None),
@@ -179,6 +183,7 @@ def resolve_bulk(
     target = ScopeTarget(
         region_id=region_id,
         site_id=site_id,
+        business_unit_id=business_unit_id,
         usecase_id=usecase_id,
         product_version_id=product_version_id,
         environment_id=environment_id,
