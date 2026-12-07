@@ -10,6 +10,7 @@ web/dist/
 
 # Secrets
 *.env
+_ideas.txt
 
 # Large local-only reference docs (not committed)
 docs/*swagger*.yaml
