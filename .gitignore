@@ -11,6 +11,7 @@ web/dist/
 # Secrets
 *.env
 _ideas.txt
+NetApp_ONTAP_Configs.xlsx
 
 # Large local-only reference docs (not committed)
 docs/*swagger*.yaml
