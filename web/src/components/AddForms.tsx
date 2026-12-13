@@ -414,14 +414,32 @@ export function AddSettingForm({
   onAdd,
   onCancel,
 }: {
-  onAdd: (data: { key: string; display_name: string; data_type: DataType; resource_level: ResourceLevel }) => Promise<unknown>;
+  onAdd: (data: {
+    key: string;
+    display_name: string;
+    data_type: DataType;
+    resource_level: ResourceLevel;
+    global_value: unknown;
+  }) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [key, setKey] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>("namespace");
+  const [globalValue, setGlobalValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
+
+  function parseGlobalValue(): unknown {
+    // Same JSON-syntax-or-literal-string idiom as the override value box
+    // (parseValue in LayersPanel.tsx) - a number/array/object/quoted string
+    // parses as that; anything else is stored as the literal text.
+    try {
+      return JSON.parse(globalValue);
+    } catch {
+      return globalValue;
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -431,8 +449,14 @@ export function AddSettingForm({
       // matters once it has an API body with real typed values, so it
       // defaults to string here and gets set properly in the detail panel
       // once an API template is added.
-      await onAdd({ key, display_name: displayName, data_type: "string", resource_level: resourceLevel });
-      showToast("Config setting created.");
+      await onAdd({
+        key,
+        display_name: displayName,
+        data_type: "string",
+        resource_level: resourceLevel,
+        global_value: parseGlobalValue(),
+      });
+      showToast("Config setting created with its global default value.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -459,9 +483,22 @@ export function AddSettingForm({
           ))}
         </select>
       </label>
+      <label>
+        Global default value
+        <textarea
+          value={globalValue}
+          onChange={(e) => setGlobalValue(e.target.value)}
+          required
+          rows={3}
+          style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.85rem", resize: "vertical" }}
+          placeholder='A number, "a quoted string", ["a", "list"], or an {"object"} - or just plain text, which is stored as-is.'
+        />
+      </label>
       <p style={{ color: "#666", fontSize: "0.85rem" }}>
-        Templates, external IDs, and applicable versions (defaults to the latest version) can be filled in after
-        creation. Data type defaults to string (CLI-only) - set it once an API template needs real typed values.
+        This becomes the setting's global default (an override scoped to nothing - applies everywhere until
+        something more specific wins). Templates, external IDs, and applicable versions (defaults to all versions)
+        can be filled in after creation. Data type defaults to string (CLI-only) - set it once an API template
+        needs real typed values.
       </p>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>

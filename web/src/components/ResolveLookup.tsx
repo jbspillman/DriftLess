@@ -19,6 +19,7 @@ import type {
   BusinessUnit,
   Environment,
   FileCluster,
+  MatchedScope,
   Namespace,
   NamespaceType,
   PlaceholderDoc,
@@ -208,6 +209,26 @@ export function ResolveLookup() {
     }
   }
 
+  // Mirrors scopeSummary() in LayersPanel.tsx - same "which dimensions are
+  // set, resolved to a readable code" idea, but driven off a resolved
+  // matched_scope instead of a raw ConfigValue, since this page doesn't load
+  // every setting's full override list up front.
+  function appliedAtLabel(ms: MatchedScope | null): string {
+    if (!ms) return "No value set";
+    const parts: string[] = [];
+    if (ms.namespace_type) parts.push(`Namespace=${ms.namespace_type}`);
+    if (ms.region_id) parts.push(`Region=${regionList.find((r) => r.id === ms.region_id)?.code ?? ms.region_id}`);
+    if (ms.site_id) parts.push(`Site=${siteList.find((s) => s.id === ms.site_id)?.code ?? ms.site_id}`);
+    if (ms.business_unit_id)
+      parts.push(`BusinessUnit=${businessUnitList.find((b) => b.id === ms.business_unit_id)?.code ?? ms.business_unit_id}`);
+    if (ms.usecase_id) parts.push(`UseCase=${usecaseList.find((u) => u.id === ms.usecase_id)?.code ?? ms.usecase_id}`);
+    if (ms.product_version_id)
+      parts.push(`Version=${versionList.find((v) => v.id === ms.product_version_id)?.version ?? ms.product_version_id}`);
+    if (ms.environment_id)
+      parts.push(`Env=${environmentList.find((e) => e.id === ms.environment_id)?.code ?? ms.environment_id}`);
+    return parts.length ? parts.join(", ") : "Global default";
+  }
+
   return (
     <div>
       <h2>Resolve expected configuration</h2>
@@ -216,7 +237,33 @@ export function ResolveLookup() {
         the expected configuration for that combination.
       </p>
 
+      {/* Ordered to match how a build engineer actually asks for this: "retrieve the config to build
+          <Product> for <Business Unit> in <Region>/<Site>, <Version>, as a <Environment> cluster." Site/Version
+          are structural cascades (Site narrows by the chosen Region, Version by the chosen Product) - Business
+          Unit/Region/UseCase stay independent since nothing ties them together in the data model. */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
+        <label>
+          Product
+          <select value={productId} onChange={(e) => setProductId(e.target.value)} style={selectStyle}>
+            <option value="">(select)</option>
+            {productList.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Business Unit
+          <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {businessUnitList.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           Region
           <select
@@ -261,39 +308,6 @@ export function ResolveLookup() {
           </select>
         </label>
         <label>
-          Business Unit
-          <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
-            <option value="">(any)</option>
-            {businessUnitList.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          UseCase / Pattern
-          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
-            <option value="">(any)</option>
-            {usecaseList.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Product
-          <select value={productId} onChange={(e) => setProductId(e.target.value)} style={selectStyle}>
-            <option value="">(select)</option>
-            {productList.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           Product Version
           <select value={versionId} onChange={(e) => setVersionId(e.target.value)} style={selectStyle} disabled={!productId}>
             <option value="">(any)</option>
@@ -316,6 +330,17 @@ export function ResolveLookup() {
           </select>
         </label>
         <label>
+          UseCase / Pattern
+          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {usecaseList.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Namespace Type
           <select
             value={namespaceType}
@@ -329,92 +354,96 @@ export function ResolveLookup() {
         </label>
       </div>
 
-      <h3 style={{ marginTop: "1.5rem" }}>Target identifiers (optional)</h3>
-      <p style={{ color: "#666", fontSize: "0.9rem" }}>
-        Fill in whichever placeholders apply so rendered CLI/API calls can be filled in - leave blank for settings
-        that don't need them. Or pick a real cluster from your inventory below to auto-fill them. This list comes
-        from the Placeholders catalog (Manage tab) - add more there as new ones come up.
-      </p>
+      <details style={{ marginTop: "1.5rem" }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: "1.1rem" }}>Target identifiers (optional)</summary>
+        <p style={{ color: "#666", fontSize: "0.9rem" }}>
+          Fill in whichever placeholders apply so rendered CLI/API calls can be filled in - leave blank for settings
+          that don't need them. Or pick a real cluster from your inventory below to auto-fill them. This list comes
+          from the Placeholders catalog (Manage tab) - add more there as new ones come up.
+        </p>
 
-      {siteId && productId && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760, marginBottom: "0.75rem" }}>
-          <label>
-            Cluster (from inventory)
-            <select value={clusterId} onChange={(e) => handleClusterChange(e.target.value)} style={selectStyle}>
-              <option value="">(none - fill in manually below)</option>
-              {clusterList.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {clusterList.length === 0 && (
-              <span style={{ color: "#999", fontSize: "0.8rem" }}>No clusters at this Site for this Product/version.</span>
-            )}
-          </label>
-          {dataNamespaceList.length > 0 && (
+        {siteId && productId && (
+          <div
+            style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 520, marginBottom: "0.75rem" }}
+          >
             <label>
-              Data Namespace (from inventory)
-              <select value={dataNamespaceId} onChange={(e) => handleDataNamespaceChange(e.target.value)} style={selectStyle}>
-                <option value="">(none)</option>
-                {dataNamespaceList.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
+              Cluster (from inventory)
+              <select value={clusterId} onChange={(e) => handleClusterChange(e.target.value)} style={compactSelectStyle}>
+                <option value="">(none - fill in manually below)</option>
+                {clusterList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
                   </option>
                 ))}
               </select>
+              {clusterList.length === 0 && (
+                <span style={{ color: "#999", fontSize: "0.8rem" }}>No clusters at this Site for this Product/version.</span>
+              )}
             </label>
+            {dataNamespaceList.length > 0 && (
+              <label>
+                Data Namespace (from inventory)
+                <select value={dataNamespaceId} onChange={(e) => handleDataNamespaceChange(e.target.value)} style={compactSelectStyle}>
+                  <option value="">(none)</option>
+                  {dataNamespaceList.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 520 }}>
+          {placeholderDocList.map((doc) => {
+            const key = placeholderKey(doc.code);
+            return (
+              <label key={doc.id}>
+                {doc.name}
+                <input
+                  value={placeholderValues[key] ?? ""}
+                  onChange={(e) => setPlaceholder(key, e.target.value)}
+                  style={compactInputStyle}
+                  placeholder={doc.code}
+                />
+                {doc.description && <span style={{ color: "#999", fontSize: "0.75rem" }}>{doc.description}</span>}
+              </label>
+            );
+          })}
+          {placeholderDocList.length === 0 && (
+            <p style={{ color: "#999", gridColumn: "1 / -1" }}>
+              No placeholders documented yet - add them under "Placeholders" in the Manage tab.
+            </p>
           )}
         </div>
-      )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
-        {placeholderDocList.map((doc) => {
-          const key = placeholderKey(doc.code);
-          return (
-            <label key={doc.id}>
-              {doc.name}
+        <div style={{ marginTop: "0.75rem" }}>
+          {adHocPlaceholders.map((p, i) => (
+            <div key={i} style={{ display: "flex", gap: "0.5rem", marginBottom: "0.4rem", maxWidth: 520 }}>
               <input
-                value={placeholderValues[key] ?? ""}
-                onChange={(e) => setPlaceholder(key, e.target.value)}
-                style={inputStyle}
-                placeholder={doc.code}
+                value={p.key}
+                onChange={(e) => updateAdHocPlaceholder(i, "key", e.target.value)}
+                style={{ ...compactInputStyle, flex: 1, fontFamily: "monospace" }}
+                placeholder="placeholder_name"
               />
-              {doc.description && <span style={{ color: "#999", fontSize: "0.75rem" }}>{doc.description}</span>}
-            </label>
-          );
-        })}
-        {placeholderDocList.length === 0 && (
-          <p style={{ color: "#999", gridColumn: "1 / -1" }}>
-            No placeholders documented yet - add them under "Placeholders" in the Manage tab.
-          </p>
-        )}
-      </div>
-
-      <div style={{ marginTop: "0.75rem" }}>
-        {adHocPlaceholders.map((p, i) => (
-          <div key={i} style={{ display: "flex", gap: "0.5rem", marginBottom: "0.4rem", maxWidth: 760 }}>
-            <input
-              value={p.key}
-              onChange={(e) => updateAdHocPlaceholder(i, "key", e.target.value)}
-              style={{ ...inputStyle, flex: 1, fontFamily: "monospace" }}
-              placeholder="placeholder_name"
-            />
-            <input
-              value={p.value}
-              onChange={(e) => updateAdHocPlaceholder(i, "value", e.target.value)}
-              style={{ ...inputStyle, flex: 1 }}
-              placeholder="value"
-            />
-            <button type="button" onClick={() => removeAdHocPlaceholder(i)} style={{ color: "crimson" }}>
-              Remove
-            </button>
-          </div>
-        ))}
-        <button type="button" onClick={addAdHocPlaceholder} style={{ fontSize: "0.85rem" }}>
-          + Add a one-off placeholder (not yet in the catalog)
-        </button>
-      </div>
+              <input
+                value={p.value}
+                onChange={(e) => updateAdHocPlaceholder(i, "value", e.target.value)}
+                style={{ ...compactInputStyle, flex: 1 }}
+                placeholder="value"
+              />
+              <button type="button" onClick={() => removeAdHocPlaceholder(i)} style={{ color: "crimson" }}>
+                Remove
+              </button>
+            </div>
+          ))}
+          <button type="button" onClick={addAdHocPlaceholder} style={{ fontSize: "0.85rem" }}>
+            + Add a one-off placeholder (not yet in the catalog)
+          </button>
+        </div>
+      </details>
 
       <button onClick={handleResolve} disabled={loading} style={{ marginTop: "1.25rem", padding: "0.6rem 1.25rem" }}>
         {loading ? "Resolving..." : "Resolve"}
@@ -425,7 +454,7 @@ export function ResolveLookup() {
         <table style={{ marginTop: "1.5rem", width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              {["Setting", "Resource Level", "Applicable", "Value", "CLI Get", "CLI Set", "Note"].map((h) => (
+              {["Setting", "Resource Level", "Applicable", "Value", "Applied At", "CLI Get", "CLI Set", "Note"].map((h) => (
                 <th key={h} style={thStyle}>
                   {h}
                 </th>
@@ -435,11 +464,27 @@ export function ResolveLookup() {
           <tbody>
             {results.map((r) => (
               <tr key={r.setting_key} style={{ opacity: r.applicable ? 1 : 0.5 }}>
-                <td style={tdStyle}>{r.setting_key}</td>
+                <td style={tdStyle}>
+                  {r.setting_key}
+                  {productId && (
+                    <>
+                      {" "}
+                      <a href={`#manage/product/${productId}/setting/${r.setting_id}`} style={{ fontSize: "0.75rem" }}>
+                        (manage)
+                      </a>
+                    </>
+                  )}
+                </td>
                 <td style={tdStyle}>{r.resource_level}</td>
                 <td style={tdStyle}>{r.applicable ? "yes" : "no (version)"}</td>
                 <td style={tdStyle}>
                   {r.value === null ? <em>unset</em> : <pre style={jsonPreStyle}>{prettyJson(r.value)}</pre>}
+                </td>
+                <td style={tdStyle}>
+                  {appliedAtLabel(r.matched_scope)}
+                  {r.matched_scope && (
+                    <div style={{ color: "#999", fontSize: "0.75rem" }}>ConfigValue #{r.matched_scope.config_value_id}</div>
+                  )}
                 </td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_get ?? "-"}</td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_set ?? "-"}</td>
@@ -455,6 +500,11 @@ export function ResolveLookup() {
 
 const selectStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
 const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+// Smaller controls for the Target Identifiers section - that grid has many
+// more fields than the main scope picker above it, so full-size selects/
+// inputs there felt oversized.
+const compactSelectStyle: React.CSSProperties = { display: "block", width: "100%", maxWidth: 200, padding: "0.25rem", fontSize: "0.85rem" };
+const compactInputStyle: React.CSSProperties = { display: "block", width: "100%", maxWidth: 200, padding: "0.25rem", fontSize: "0.85rem" };
 const thStyle: React.CSSProperties = { textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.4rem" };
 const tdStyle: React.CSSProperties = { borderBottom: "1px solid #eee", padding: "0.4rem", verticalAlign: "top" };
 const jsonPreStyle: React.CSSProperties = {

@@ -63,6 +63,7 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
     globalDefaults: [],
   });
   const [showAdd, setShowAdd] = useState(false);
+  const [editingValue, setEditingValue] = useState<ConfigValue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyByValueId, setHistoryByValueId] = useState<Record<number, ConfigValueHistoryEntry[]>>({});
   const { showToast } = useToast();
@@ -85,6 +86,7 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
       setLookups({ regions: r, sites: [], businessUnits: b, usecases: u, environments: e, versions: v, globalDefaults: g }),
     );
     setShowAdd(false);
+    setEditingValue(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setting.id]);
 
@@ -148,16 +150,31 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
     <div style={{ marginTop: "1.5rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h3 style={{ margin: 0 }}>Layers (scoped overrides)</h3>
-        {canEdit && <button onClick={() => setShowAdd(!showAdd)}>{showAdd ? "Cancel" : "+ Add override"}</button>}
+        {canEdit && (
+          <button
+            onClick={() => {
+              setEditingValue(null);
+              setShowAdd(!showAdd);
+            }}
+          >
+            {showAdd ? "Cancel" : "+ Add override"}
+          </button>
+        )}
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
 
-      {showAdd && (
+      {(showAdd || editingValue) && (
         <AddLayerForm
           setting={setting}
           lookups={lookups}
-          onAdded={async () => {
+          existing={editingValue}
+          onCancel={() => {
             setShowAdd(false);
+            setEditingValue(null);
+          }}
+          onSaved={async () => {
+            setShowAdd(false);
+            setEditingValue(null);
             await refresh();
           }}
         />
@@ -195,6 +212,16 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
                 </td>
                 {canEdit && (
                   <td style={{ ...tdStyle, display: "flex", gap: "0.4rem" }}>
+                    <button
+                      onClick={() => {
+                        setShowAdd(false);
+                        setEditingValue(cv);
+                      }}
+                      disabled={cv.is_locked}
+                      title={cv.is_locked ? "Unlock first to edit" : undefined}
+                    >
+                      Edit
+                    </button>
                     {cv.is_locked ? (
                       <button onClick={() => handleUnlock(cv.id)}>Unlock</button>
                     ) : (
@@ -259,22 +286,26 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
 function AddLayerForm({
   setting,
   lookups,
-  onAdded,
+  onSaved,
+  onCancel,
+  existing,
 }: {
   setting: ConfigSetting;
   lookups: Lookups;
-  onAdded: () => Promise<void>;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+  existing: ConfigValue | null;
 }) {
-  const [regionId, setRegionId] = useState("");
-  const [siteId, setSiteId] = useState("");
-  const [businessUnitId, setBusinessUnitId] = useState("");
-  const [usecaseId, setUsecaseId] = useState("");
-  const [versionId, setVersionId] = useState("");
-  const [environmentId, setEnvironmentId] = useState("");
-  const [namespaceType, setNamespaceType] = useState<"" | NamespaceType>("");
-  const [value, setValue] = useState("");
-  const [notes, setNotes] = useState("");
-  const [changeRequestRef, setChangeRequestRef] = useState("");
+  const [regionId, setRegionId] = useState(existing?.region_id ? String(existing.region_id) : "");
+  const [siteId, setSiteId] = useState(existing?.site_id ? String(existing.site_id) : "");
+  const [businessUnitId, setBusinessUnitId] = useState(existing?.business_unit_id ? String(existing.business_unit_id) : "");
+  const [usecaseId, setUsecaseId] = useState(existing?.usecase_id ? String(existing.usecase_id) : "");
+  const [versionId, setVersionId] = useState(existing?.product_version_id ? String(existing.product_version_id) : "");
+  const [environmentId, setEnvironmentId] = useState(existing?.environment_id ? String(existing.environment_id) : "");
+  const [namespaceType, setNamespaceType] = useState<"" | NamespaceType>(existing?.namespace_type ?? "");
+  const [value, setValue] = useState(existing ? (typeof existing.value === "string" ? existing.value : prettyJson(existing.value)) : "");
+  const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [changeRequestRef, setChangeRequestRef] = useState(existing?.change_request_ref ?? "");
   const [prefillId, setPrefillId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -304,29 +335,35 @@ function AddLayerForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const fields = {
+      region_id: regionId ? Number(regionId) : null,
+      site_id: siteId ? Number(siteId) : null,
+      business_unit_id: businessUnitId ? Number(businessUnitId) : null,
+      usecase_id: usecaseId ? Number(usecaseId) : null,
+      product_version_id: versionId ? Number(versionId) : null,
+      environment_id: environmentId ? Number(environmentId) : null,
+      namespace_type: namespaceType || null,
+      value: parseValue(),
+      notes: notes || null,
+      change_request_ref: changeRequestRef || null,
+    };
     try {
-      await configValues.create({
-        setting_id: setting.id,
-        region_id: regionId ? Number(regionId) : null,
-        site_id: siteId ? Number(siteId) : null,
-        business_unit_id: businessUnitId ? Number(businessUnitId) : null,
-        usecase_id: usecaseId ? Number(usecaseId) : null,
-        product_version_id: versionId ? Number(versionId) : null,
-        environment_id: environmentId ? Number(environmentId) : null,
-        namespace_type: namespaceType || null,
-        value: parseValue(),
-        notes: notes || null,
-        change_request_ref: changeRequestRef || null,
-      });
-      await onAdded();
-      showToast("Override added.");
+      if (existing) {
+        await configValues.update(existing.id, fields);
+        showToast("Override updated.");
+      } else {
+        await configValues.create({ setting_id: setting.id, ...fields });
+        showToast("Override added.");
+      }
+      await onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Invalid value or create failed");
+      setError(err instanceof ApiError ? err.message : existing ? "Update failed" : "Invalid value or create failed");
     }
   }
 
   return (
     <form onSubmit={handleSubmit} style={{ border: "1px solid #ddd", padding: "0.75rem", marginTop: "0.5rem" }}>
+      {existing && <strong>Editing override #{existing.id}</strong>}
       <p style={{ color: "#666", fontSize: "0.85rem", margin: "0 0 0.5rem" }}>
         Leave any dimension blank to mean "applies regardless" at that level - leave all blank for a global default.
       </p>
@@ -402,7 +439,12 @@ function AddLayerForm({
         <input value={changeRequestRef} onChange={(e) => setChangeRequestRef(e.target.value)} style={inputStyle} />
       </label>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
-      <button type="submit">Add override</button>
+      <div style={{ display: "flex", gap: "0.5rem" }}>
+        <button type="submit">{existing ? "Save changes" : "Add override"}</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }

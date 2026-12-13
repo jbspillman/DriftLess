@@ -1,0 +1,94 @@
+Category||Description||Namespace||Command
+cluster.options||Disable Auto-Giveback||admin||storage failover modify -node * -auto-giveback false
+cluster.options||Disable Cluster Peer Authentication||admin||cluster peer policy modify -is-unauthenticated-access-permitted true
+export-policy.access-cache||Timeout values||data||vserver export-policy access-cache config modify -vserver <data_namespace> -ttl-positive 5 -ttl-negative 600 -ttl-failure 15m -harvest-timeout 36000
+namespace.protocols-allowed||Data vservers should only show "nfs, cifs" as allowed.||data||vserver modify -vserver <data_namespace> -allowed-protocols nfs,cifs
+namespace.protocols-allowed||Vault Data vservers show "nfs, cifs, ndmp" as allowed.||data||vserver modify -vserver <data_namespace> -allowed-protocols nfs,cifs,ndmp
+network.interface.data-protocols||Data vservers should only show "nfs, cifs" as allowed.||data||network interface modify -vserver  <data_namespace> -lif <lif_name> -data-protocol nfs,cifs
+network.interface.service-policies||Network Interface Service Policies (admin)||admin||network interface service-policy add-service|remove-service
+network.interface.service-policies||Network Interface Service Policies (data)||data||network interface service-policy add-service|remove-service
+protocols.nfs||AUTH_SYS and RPCSEC_GSS Auxillary Groups Limit||data||vserver nfs modify -vserver <data_namespace> -extended-groups-limit 32
+protocols.nfs||AUTH_SYS Extended Groups enabled||data||vserver nfs modify -vserver <data_namespace> -auth-sys-extended-groups disable
+protocols.nfs||Display maximum NT ACL Permissions to NFS Client||data||vserver nfs modify -vserver <data_namespace> -ntacl-display-permissive-perms enabled
+protocols.nfs||Ensure "nfs-rootonly" in disabled.||data||vserver nfs modify -vserver <data_namespace> -nfs-rootonly disabled
+protocols.nfs||Ensure mount-rootonly is enabled on all vservers.||data||vserver nfs modify -vserver <data_namespace>-mount-rootonly enabled
+protocols.nfs||Ensure there is no default-win-user for all vservers.||data||vserver nfs modify -vserver <data_namespace> -default-win-user "-"
+protocols.nfs||NFS - Kerberos Realm||data||vserver nfs kerberos realm create -vserver <data_namespace> -realm <ad_doman_name>
+protocols.nfs||NFS - Permitted Encryption Types||data||vserver nfs modify -vserver <data_namespace> -permitted-enc-types aes-128,aes-256
+protocols.nfs.v3||NFSv3 - Use 64 Bits for NFSv3.x FSIDs and File IDs||data||vserver nfs modify -vserver <data_namespace> -v3-64bit-identifiers enabled
+protocols.nfs.v4||NFSv4.0 - ID Domain||data||vserver nfs modify -vserver <data_namespace> -v4-id-domain <ad_domain_name>
+protocols.nfs.v4||NFSv4.0 - Numeric IDs||data||vserver nfs modify -vserver <data_namespace> -v4-numeric-ids disabled
+protocols.nfs.v4||NFSv4.0 - state||data||vserver nfs modify -vserver <data_namespace> -v4.0 enabled
+protocols.nfs.v4||NFSv4.0 - Use 64 Bits for NFSv4.x FSIDs and File IDs||data||vserver nfs modify -vserver <data_namespace> -v4-64bit-identifiers enabled
+protocols.nfs.v4||NFSv4.1 - PNFS||data||vserver nfs modify -vserver <data_namespace> -v4.1-pnfs enabled
+protocols.nfs.v4||NFSv4.1 - state||data||vserver nfs modify -vserver<data_namespace> -v4.1 enabled
+protocols.smb||default unix-user for all data SVMs should be pcuser||data||vserver cifs options modify -vserver * -default-unix-user pcuser
+protocols.smb||Disable Advertisement of DFS shares||data||vserver cifs options modify -vserver <data_namespace> -is-advertise-dfs-enabled false
+protocols.smb||Ensure "is-unix-nt-acl-enabled" is set to "true" for all vservers||data||vserver cifs options modify -is-unix-nt-acl-enabled true -vserver <data_namespace>
+protocols.smb||Ensure "read-grants-exec" is set to disabled for all vservers||data||vserver cifs options modify -vserver <data_namespace> -read-grants-exec disabled
+protocols.smb||Ensure all vServers set to no-access for cifs options restrict anonymous||data||vserver cifs options modify -vserver * -restrict-anonymous no-access
+protocols.smb||SMB Max-Credits||data||vserver cifs options modify -vserver <data_namespace> -max-credits 512
+protocols.smb||SMB2 enable for DC communication ||data||vserver cifs security modify -vserver <data_namespace> –smb1-enabled-for-dc-connections false –smb2-enabled-for-dc-connection true
+protocols.smb||vserver cifs domain password schedule modify ||data||vserver cifs domain password schedule modify <data_namespace> -is-schedule-enabled true
+protocols.smb||vserver cifs security modify||data||vserver cifs security modify -vserver <data_namespace> -is-aes-encryption-enabled true
+security.audit||Syslog (Cluster Log Forwarding)||admin||cluster log-forwarding create -destination rsyslog.beastmode.local.net -port 514 -protocol tcp-encrypted -verify-server false -facility user
+security.audit||Syslog (Event Log Forwarding)||admin||event notification destination create -name syslog-ems -rsyslog.beastmode.local.net -syslog-port 514 -protocol udp-unencrypted
+security.audit||Turn off audit-logging settings for CLI. security audit show.cliget||All||security audit modify -cliget off
+security.audit||Turn off audit-logging settings for HTTP. security audit show.httpget||All||security audit modify -httpget off
+security.audit||Turn off audit-logging settings for ONTAPI. security audit show.ontapiget||All||security audit modify -ontapiget off
+security.audit||Turn off audit-logging settings for SNMP. security audit show.snmpget||All||security audit modify -snmpget off
+security.crypto||Cluster-wide SSH Algorithms and Ciphers||All||security ssh modify -vserver* -key-exchange-algorithms list1 -mac-algorithms list2 -ciphers list3 -host-key-algorithms list4
+security.crypto||Cluster-wide SSL services||All||security ssl modify -vserver * -server-enabled true
+security.crypto||SSL interface TLS Algorithms and Ciphers||All||security config modify -interface SSL -is-fips-enabled false -supported-protocols TLSv1.3,TLSv1.2 -supported-cipher-suites list0
+security.rbac||Account Expires in (Days)||All||security login role config modify -role * -account-expiry-time unlimited
+security.rbac||autologout console||All||system timeout modify -timeout  10
+security.rbac||Change the initial password change required.||All||security login role config modify -role * -require-initial-passwd-update disabled
+security.rbac||Delay after each failed login attempt (in seconds)||All||security login role config modify -role * -delay-after-failed-login 4
+security.rbac||Delay between password changes (in days)||All||security login role config modify -role * -change-delay 0
+security.rbac||Display Warning Message Days Prior to Password Expiry (Days)||All||security login role config modify -role * -passwd-expiry-warn-time unlimited
+security.rbac||Ensure no response to command. i.e. no nsswitch login authmethods||All||security login delete -vserver * -user-or-group-name * -authentication-method nsswitch
+security.rbac||Lockout Duration||All||security login role config modify -role * -lockout-duration 999999
+security.rbac||Max Failed Login Attempts||All||security login role config modify -role * -max-failed-login-attempts 5
+security.rbac||Maximum duration of inactivity before account expiration (in days)||All||security login role config modify -role * -account-inactive-limit unlimited
+security.rbac||Min Password Length for local users||All||security login role config modify -role * -passwd-minlength 16
+security.rbac||Minimum number of digits required in the password||All||security login role config modify -role * -passwd-min-digits 0
+security.rbac||Minimum number of lowercase alphabetic characters required in the password||All||security login role config modify -role * -passwd-min-lowercase-chars 0
+security.rbac||Minimum number of uppercase alphabetic characters required in the password||All||security login role config modify -role * -passwd-min-uppercase-chars 0
+security.rbac||Minimum username Length for local users||All||security login role config modify -role * -username-minlength 3
+security.rbac||Password must contain alpha numeric||All||security login role config modify -role * -passwd-alphanum enabled
+security.rbac||Password must contain minimum special chars||All||security login role config modify -role * -passwd-min-special-chars 0
+security.rbac||Remember # previous passwords and disallow||All||security login role config modify -role * -disallowed-reuse 6
+services.dialhome||Autosupport Enable||admin||system node autosupport modify -node * -enabled true
+services.ldap.client||LDAP client name with settings||data||vserver services ldap client create -client-config <ldap_client_config_name> - query-timeout 5
+services.name-service.cache-netgroups||Is Cache Enabled? true true||data||vserver services name-service cache netgroups settings modify -vserver <data_namespace> -is-enabled TRUE -is-negative-cache-enabled TRUE  -ttl 1h -negative-ttl 30m -ttl-members 15m
+services.name-service.cache-netgroups||Is Negative Cache Enabled? true true||data||vserver services name-service cache netgroups settings modify -vserver <data_namespace> -is-enabled TRUE -is-negative-cache-enabled TRUE  -ttl 1h -negative-ttl 30m -ttl-members 15m
+services.name-service.cache-netgroups||TTL for netgroup members 30m 30m||data||vserver services name-service cache netgroups settings modify -vserver <data_namespace> -is-enabled TRUE -is-negative-cache-enabled TRUE  -ttl 1h -negative-ttl 30m -ttl-members 15m
+services.name-service.dns||DNS Servers||All||vserver services name-service dns create -vserver * -name-servers <dnsip1,dnsip2>
+services.name-service.dns||DNS Suffixes||All||vserver services name-service dns create -vserver * -domains <suffix1,suffix2,suffix3>
+services.name-service.ns-switch||database: group ; sources files, ldap||All||vserver services name-service ns-switch modify -vserver * -database group -sources files, ldap
+services.name-service.ns-switch||database: group ; sources: files||All||vserver services name-service ns-switch modify -vserver * -database group -sources files
+services.name-service.ns-switch||database: hosts ; sources files, dns||All||vserver services name-service ns-switch modify -vserver * -database hosts -sources files, dns
+services.name-service.ns-switch||database: namemap ; sources: files||All||vserver services name-service ns-switch modify -vserver * -database namemap -sources files
+services.name-service.ns-switch||database: netgroup ; sources files, ldap||All||vserver services name-service ns-switch modify -vserver * -database netgroup -sources files, ldap
+services.name-service.ns-switch||database: passwd ; sources files, ldap||All||vserver services name-service ns-switch modify -vserver * -database passwd -sources files, ldap
+services.name-service.ns-switch||database: passwd ; sources: files||All||vserver services name-service ns-switch modify -vserver * -database passwd -sources files
+services.name-service.unix||Unix Group create "nfs" 502||All||vserver services name-service unix-group create -vserver <data_namespace> -name nfs -id 502
+services.name-service.unix||Unix Group create: "nfs" gid:501||All||vserver services name-service unix-group create -vserver <data_namespace> -name nfs -id 501
+services.name-service.unix||Unix User create "nfs" 500 add to gid 501||All||vserver services name-service unix-user create -vserver <data_namespace> -user nfs -id 500 -primary-gid 501
+services.name-service.unix||Unix User create "nfs" 500 add to gid 502||All||vserver services name-service unix-user create -vserver <data_namespace> -user nfs -id 500 -primary-gid 502 
+services.rsh||RSH Service Disable||admin||security protocol modify -application rsh -enabled false
+services.snmp||SNMP Community String||admin||system snmp community add ro "string"
+services.snmp||SNMP Contact Email||admin||system snmp contact "-"
+services.snmp||SNMP Location||admin||system snmp location "<site>"
+services.snmp||SNMP Traphosts||admin||system snmp traphost add <hst1.dns.net,hst2.dns.net,hst3.dns.net>
+services.telnet||Cluster-wide setting for telnet||admin||security protocol modify -application telnet -enabled false
+services.time||NTP Servers||admin||cluster time-service ntp server create -server <ntp1,ntp2,ntp3>
+services.time||Timezone Configuration||admin||timezone -timezone UTC
+services.web.management||Disable Web Management page||All||vserver services web modify -vserver * -name sysmgr|saml|saml-sp -enabled false
+services.web.rest||Enable RestAPI access||All||vserver services web modify -vserver  * -name <API?> -enabled true
+storagepath.crypto||Volume Encryption||All||volume show -fields encryption-state, encrypt
+storagepath.recovery||Volume Recovery queue||data||vserver modify -vserver <data_namespace> -type data -volume-delete-retention-hours 48
+system.node.command||Enable CDPD||admin||system node run -node *  -command options cdpd.enable on
+system.node.command||Enable LLDP ||admin||system node run  -node * -command options lldp.enable on
+system.node.command||Fail SSD when latency issue occurs||admin||system node run -node * -command options disk.latency_check_ssd.fail_enable on
+system.node.command||WAFL Optimize||admin||system node run -node * -command options wafl.optimize_write_once off

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, configSettings, products, productVersions } from "../api/client";
+import { ApiError, configSettings, configValues, products, productVersions } from "../api/client";
 import type { ConfigSetting, DataType, NamespaceType, Product, ProductVersion, ResourceLevel } from "../api/types";
 import { AddSettingForm } from "./AddForms";
 import { LayersPanel } from "./LayersPanel";
@@ -8,7 +8,15 @@ import { useToast } from "../context/ToastContext";
 
 const RESOURCE_LEVEL_ORDER: ResourceLevel[] = ["cluster", "namespace", "storage_pool", "path", "share_export"];
 
-export function SettingsForProductPanel({ productId, canEdit }: { productId: number; canEdit: boolean }) {
+export function SettingsForProductPanel({
+  productId,
+  canEdit,
+  initialSettingId,
+}: {
+  productId: number;
+  canEdit: boolean;
+  initialSettingId?: number;
+}) {
   const [settingsList, setSettingsList] = useState<ConfigSetting[]>([]);
   const [product, setProduct] = useState<Product | null>(null);
   const [selected, setSelected] = useState<ConfigSetting | null>(null);
@@ -38,10 +46,14 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
         // immediately visible, rather than requiring a click per level.
         const levelsPresent = RESOURCE_LEVEL_ORDER.filter((level) => list.some((s) => s.resource_level === level));
         setExpandedLevels(Object.fromEntries(levelsPresent.map((level) => [level, true])));
+        if (initialSettingId) {
+          const target = list.find((s) => s.id === initialSettingId);
+          if (target) setSelected(target);
+        }
       })
       .catch(() => setSettingsList([]));
     products.list().then((list) => setProduct(list.find((p) => p.id === productId) ?? null)).catch(() => setProduct(null));
-    setSelected(null);
+    if (!initialSettingId) setSelected(null);
     setShowAdd(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
@@ -106,11 +118,19 @@ export function SettingsForProductPanel({ productId, canEdit }: { productId: num
         {showAdd && (
           <AddSettingForm
             onCancel={() => setShowAdd(false)}
-            onAdd={async (data) => {
-              const created = await configSettings.create({ product_id: productId, description: null, ...data } as Omit<
+            onAdd={async ({ global_value, ...settingData }) => {
+              const created = await configSettings.create({ product_id: productId, description: null, ...settingData } as Omit<
                 ConfigSetting,
                 "id" | "has_api"
               >);
+              // Every scope dimension left null - the actual global default,
+              // per the resolution engine's own definition of one (score 0,
+              // the fallback once nothing more specific matches).
+              await configValues.create({
+                setting_id: created.id,
+                value: global_value,
+                notes: "Global default set at creation.",
+              });
               await refresh();
               setShowAdd(false);
               setSelected(created);

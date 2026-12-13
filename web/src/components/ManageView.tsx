@@ -46,10 +46,35 @@ type AddMode =
   | { type: "cluster"; siteId: number }
   | { type: "namespace"; clusterId: number };
 
-export function ManageView({ canEdit }: { canEdit: boolean }) {
+export type OpenSettingTarget = { productId: number; settingId: number };
+
+export function ManageView({
+  canEdit,
+  openTarget,
+  onOpenTargetConsumed,
+}: {
+  canEdit: boolean;
+  openTarget?: OpenSettingTarget | null;
+  onOpenTargetConsumed?: () => void;
+}) {
   const [selected, setSelected] = useState<SelectedNode | null>(null);
   const [addMode, setAddMode] = useState<AddMode | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // Bumped on every deep-link jump (not just every openTarget object identity
+  // change) so SettingsForProductPanel remounts even when re-jumping to a
+  // different setting within the *same* product, where productId alone
+  // wouldn't change and so wouldn't naturally trigger its own effect.
+  const [linkNonce, setLinkNonce] = useState(0);
+  const [pendingSettingId, setPendingSettingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!openTarget) return;
+    setSelected({ type: "settings-for-product", productId: openTarget.productId });
+    setPendingSettingId(openTarget.settingId);
+    setLinkNonce((n) => n + 1);
+    onOpenTargetConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTarget]);
 
   function bump() {
     setRefreshKey((k) => k + 1);
@@ -259,7 +284,12 @@ export function ManageView({ canEdit }: { canEdit: boolean }) {
           />
         )}
         {!addMode && selected?.type === "settings-for-product" && (
-          <SettingsForProductPanel productId={selected.productId} canEdit={canEdit} />
+          <SettingsForProductPanel
+            key={`${selected.productId}-${linkNonce}`}
+            productId={selected.productId}
+            canEdit={canEdit}
+            initialSettingId={pendingSettingId ?? undefined}
+          />
         )}
         {!addMode && !selected && <p style={{ color: "#666" }}>Pick something on the left to view{canEdit ? " or edit" : ""} it.</p>}
       </div>

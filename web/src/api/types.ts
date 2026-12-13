@@ -98,6 +98,7 @@ export type ConfigValueHistoryEntry = {
 };
 
 export type MatchedScope = {
+  config_value_id: number;
   region_id: number | null;
   site_id: number | null;
   business_unit_id: number | null;
@@ -109,6 +110,7 @@ export type MatchedScope = {
 };
 
 export type ResolvedSetting = {
+  setting_id: number;
   setting_key: string;
   resource_level: ResourceLevel;
   value: unknown;

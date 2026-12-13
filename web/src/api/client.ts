@@ -187,6 +187,21 @@ export const configValues = {
     notes?: string | null;
     change_request_ref?: string | null;
   }) => post<ConfigValue>("/api/values", data),
+  update: (
+    id: number,
+    data: {
+      region_id?: number | null;
+      site_id?: number | null;
+      business_unit_id?: number | null;
+      usecase_id?: number | null;
+      product_version_id?: number | null;
+      environment_id?: number | null;
+      namespace_type?: NamespaceType | null;
+      value?: unknown;
+      notes?: string | null;
+      change_request_ref?: string | null;
+    },
+  ) => put<ConfigValue>(`/api/values/${id}`, data),
   remove: (id: number) => del(`/api/values/${id}`),
   lock: (id: number) => post<ConfigValue>(`/api/values/${id}/lock`, {}),
   unlock: (id: number) => post<ConfigValue>(`/api/values/${id}/unlock`, {}),

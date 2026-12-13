@@ -8,6 +8,9 @@ __pycache__/
 web/node_modules/
 web/dist/
 
+# Runtime logs from dev server redirects
+api/*.log
+
 # Secrets
 *.env
 _ideas.txt

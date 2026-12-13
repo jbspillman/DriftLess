@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 
 class MatchedScope(BaseModel):
+    config_value_id: int
     region_id: int | None
     site_id: int | None
     business_unit_id: int | None
@@ -15,6 +16,7 @@ class MatchedScope(BaseModel):
 
 
 class ResolvedSettingRead(BaseModel):
+    setting_id: int
     setting_key: str
     resource_level: str
     value: Any | None

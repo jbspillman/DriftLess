@@ -81,6 +81,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
     if resolved:
         cv: ConfigValue = resolved.config_value
         matched_scope = {
+            "config_value_id": cv.id,
             "region_id": cv.region_id,
             "site_id": cv.site_id,
             "business_unit_id": cv.business_unit_id,
@@ -91,6 +92,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
             "score": resolved.score,
         }
     return {
+        "setting_id": setting.id,
         "setting_key": setting.key,
         "resource_level": setting.resource_level,
         "value": value,
