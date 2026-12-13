@@ -16,8 +16,14 @@ api/*.log
 _ideas.txt
 NetApp_ONTAP_Configs.xlsx
 
-# Large local-only reference docs (not committed)
+# Large local-only reference docs (not committed) - vendor/org data dumps,
+# not project documentation like docs/architecture.md which stays tracked.
 docs/*swagger*.yaml
+docs/*.txt
+docs/*.yaml
+docs/*.xlsx
+docs/*.csv
+docs/*.json
 
 # Editors / OS
 .vscode/
