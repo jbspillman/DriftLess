@@ -19,6 +19,7 @@ from app.routers.namespaces import router as namespaces_router
 from app.routers.placeholder_doc import router as placeholder_docs_router
 from app.routers.product_versions import router as product_versions_router
 from app.routers.resolve import router as resolve_router
+from app.routers.site_approved_designs import router as site_approved_designs_router
 from app.routers.sites import router as sites_router
 
 app = FastAPI(title=settings.app_name)
@@ -47,6 +48,7 @@ app.include_router(placeholder_docs_router)
 app.include_router(config_settings_router)
 app.include_router(config_values_router)
 app.include_router(resolve_router)
+app.include_router(site_approved_designs_router)
 
 
 @app.get("/health")

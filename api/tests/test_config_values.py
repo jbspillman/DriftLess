@@ -51,6 +51,36 @@ def test_crud_lifecycle(client):
     assert client.get("/api/values", params={"setting_id": setting["id"]}).json() == []
 
 
+def test_global_default_scope_cannot_be_changed_via_edit(client):
+    setting = _make_setting(client)
+    usecase = client.post("/api/usecases", json={"product_id": setting["product_id"], "code": "UF", "name": "UserFile"}).json()
+    default = client.post("/api/values", json={"setting_id": setting["id"], "value": False}).json()
+
+    # Changing the value/notes on the global default is still fine.
+    resp = client.put(f"/api/values/{default['id']}", json={"value": True})
+    assert resp.status_code == 200
+
+    # But setting any scope dimension on it is rejected - that would silently
+    # repurpose the one all-null row instead of creating a new override.
+    resp = client.put(f"/api/values/{default['id']}", json={"usecase_id": usecase["id"]})
+    assert resp.status_code == 400
+
+
+def test_non_default_scope_can_still_be_edited(client):
+    setting = _make_setting(client)
+    usecase_a = client.post("/api/usecases", json={"product_id": setting["product_id"], "code": "UF", "name": "UserFile"}).json()
+    usecase_b = client.post("/api/usecases", json={"product_id": setting["product_id"], "code": "VT", "name": "Vault"}).json()
+    override = client.post(
+        "/api/values", json={"setting_id": setting["id"], "usecase_id": usecase_a["id"], "value": True}
+    ).json()
+
+    # A row that already has a scope dimension set isn't a global default -
+    # changing which scope it applies to is a normal edit, not blocked.
+    resp = client.put(f"/api/values/{override['id']}", json={"usecase_id": usecase_b["id"]})
+    assert resp.status_code == 200
+    assert resp.json()["usecase_id"] == usecase_b["id"]
+
+
 def test_lock_blocks_update_and_delete_until_unlocked(client):
     setting = _make_setting(client)
     created = client.post("/api/values", json={"setting_id": setting["id"], "value": False}).json()

@@ -78,7 +78,7 @@ def test_copy_skips_exact_duplicate_already_on_target(client):
 
 def test_copy_preserves_other_scope_dimensions(client):
     ctx = _setup(client)
-    usecase = client.post("/api/usecases", json={"code": "AppLite", "name": "App Lite"}).json()
+    usecase = client.post("/api/usecases", json={"product_id": ctx["product"]["id"], "code": "AppLite", "name": "App Lite"}).json()
     client.post(
         "/api/values",
         json={

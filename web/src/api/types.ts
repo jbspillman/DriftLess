@@ -1,5 +1,5 @@
 export type Region = { id: number; code: string; name: string };
-export type Site = { id: number; region_id: number; code: string; name: string };
+export type Site = { id: number; region_id: number; code: string; name: string; site_number: string };
 export type BusinessUnit = { id: number; code: string; name: string };
 export type GlobalDefault = { id: number; code: string; name: string; value: unknown; description: string | null };
 export type PlaceholderDoc = {
@@ -9,7 +9,15 @@ export type PlaceholderDoc = {
   description: string | null;
   how_to_find: string | null;
 };
-export type UseCase = { id: number; code: string; name: string };
+export type UseCase = {
+  id: number;
+  product_id: number | null;
+  code: string;
+  name: string;
+  applicable_region_ids: number[];
+  effective_applicable_region_ids: number[];
+};
+export type SiteApprovedDesign = { id: number; site_id: number; usecase_id: number; product_version_id: number; notes: string | null };
 export type Environment = { id: number; code: string; name: string };
 export type Product = { id: number; code: string; name: string };
 export type SpecEndpoint = { method: string; path: string; summary: string | null };

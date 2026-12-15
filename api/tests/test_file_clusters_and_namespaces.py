@@ -1,6 +1,6 @@
 def _setup_site_and_version(client):
     region = client.post("/api/regions", json={"code": "NAMR", "name": "North America"}).json()
-    site = client.post(f"/api/regions/{region['id']}/sites", json={"code": "RDU", "name": "Raleigh"}).json()
+    site = client.post(f"/api/regions/{region['id']}/sites", json={"code": "RDU", "name": "Raleigh", "site_number": "00001"}).json()
     product = client.post("/api/products", json={"code": "ONTAP", "name": "NetApp ONTAP"}).json()
     version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1", "spec_content": "openapi: 3.0.0"}).json()
     env = client.post("/api/environments", json={"code": "PRD", "name": "Production"}).json()
@@ -47,7 +47,7 @@ def test_namespace_crud_with_type_and_usecase(client):
         f"/api/sites/{site['id']}/clusters",
         json={"name": "cl01", "product_version_id": version["id"], "environment_id": env["id"]},
     ).json()
-    usecase = client.post("/api/usecases", json={"code": "AppLite", "name": "App Lite"}).json()
+    usecase = client.post("/api/usecases", json={"product_id": version["product_id"], "code": "AppLite", "name": "App Lite"}).json()
 
     admin_ns = client.post(f"/api/clusters/{cluster['id']}/namespaces", json={"name": "cl01", "type": "admin"})
     assert admin_ns.status_code == 201

@@ -16,6 +16,7 @@ import type {
   Region,
   ResolvedSetting,
   Site,
+  SiteApprovedDesign,
   SystemSettings,
   UseCase,
 } from "./types";
@@ -73,10 +74,23 @@ export const regions = {
 
 export const sites = {
   listByRegion: (regionId: number) => get<Site[]>(`/api/regions/${regionId}/sites`),
-  create: (regionId: number, data: { code: string; name: string }) =>
+  create: (regionId: number, data: { code: string; name: string; site_number: string }) =>
     post<Site>(`/api/regions/${regionId}/sites`, data),
-  update: (id: number, data: Partial<{ code: string; name: string }>) => put<Site>(`/api/sites/${id}`, data),
+  update: (id: number, data: Partial<{ code: string; name: string; site_number: string }>) => put<Site>(`/api/sites/${id}`, data),
   remove: (id: number) => del(`/api/sites/${id}`),
+};
+
+export const siteApprovedDesigns = {
+  listBySite: (siteId: number, usecaseId?: number) => {
+    const qs = usecaseId !== undefined ? `?usecase_id=${usecaseId}` : "";
+    return get<SiteApprovedDesign[]>(`/api/sites/${siteId}/approved-designs${qs}`);
+  },
+  create: (siteId: number, data: { usecase_id: number; product_version_id: number; notes?: string | null }) =>
+    post<SiteApprovedDesign>(`/api/sites/${siteId}/approved-designs`, data),
+  listByUsecase: (usecaseId: number) => get<SiteApprovedDesign[]>(`/api/usecases/${usecaseId}/approved-designs`),
+  createForUsecase: (usecaseId: number, data: { site_id: number; product_version_id: number; notes?: string | null }) =>
+    post<SiteApprovedDesign>(`/api/usecases/${usecaseId}/approved-designs`, data),
+  remove: (id: number) => del(`/api/site-approved-designs/${id}`),
 };
 
 export const businessUnits = {
@@ -106,9 +120,11 @@ export const placeholderDocs = {
 };
 
 export const usecases = {
-  list: () => get<UseCase[]>("/api/usecases"),
-  create: (data: { code: string; name: string }) => post<UseCase>("/api/usecases", data),
-  update: (id: number, data: Partial<{ code: string; name: string }>) => put<UseCase>(`/api/usecases/${id}`, data),
+  list: (productId?: number) => get<UseCase[]>(`/api/usecases${productId !== undefined ? `?product_id=${productId}` : ""}`),
+  create: (data: { product_id: number; code: string; name: string; applicable_region_ids?: number[] }) =>
+    post<UseCase>("/api/usecases", data),
+  update: (id: number, data: Partial<{ product_id: number; code: string; name: string; applicable_region_ids: number[] }>) =>
+    put<UseCase>(`/api/usecases/${id}`, data),
   remove: (id: number) => del(`/api/usecases/${id}`),
 };
 
@@ -131,6 +147,8 @@ export const productVersions = {
   listByProduct: (productId: number) => get<ProductVersion[]>(`/api/products/${productId}/versions`),
   create: (productId: number, data: { version: string; spec_content: string }) =>
     post<ProductVersion>(`/api/products/${productId}/versions`, data),
+  update: (id: number, data: Partial<{ version: string; spec_content: string }>) =>
+    put<ProductVersion>(`/api/product-versions/${id}`, data),
   remove: (id: number) => del(`/api/product-versions/${id}`),
   copyOverridesTo: (sourceVersionId: number, targetVersionId: number) =>
     post<{ copied: number; skipped: number }>(`/api/product-versions/${sourceVersionId}/copy-overrides-to`, {

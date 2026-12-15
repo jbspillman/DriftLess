@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,26 +69,45 @@ class _LiteralOnMissing(dict):
         return "{" + key + "}"
 
 
-def render_template(template: Any, placeholders: dict[str, str]) -> Any:
+def _cli_string(value: Any) -> Any:
+    """bool stringifies to Python's "True"/"False" by default, which matches
+    neither CLI flag syntax nor JSON - render it the way both actually expect."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return value
+
+
+# Matches a body string that IS a placeholder and nothing else (e.g. "{value}",
+# not "prefix-{value}-suffix") - lets that one field keep its real resolved
+# type (bool/int/dict/...) in the rendered JSON body instead of being
+# stringified through str.format_map() like an embedded-in-text placeholder
+# has to be.
+_SOLE_PLACEHOLDER = re.compile(r"^\{(\w+)\}$")
+
+
+def render_template(template: Any, placeholders: dict[str, Any]) -> Any:
     """Fills {placeholder} slots in a CLI string or an API {method, path, body} dict."""
     if template is None:
         return None
-    mapping = _LiteralOnMissing(placeholders)
+    string_mapping = _LiteralOnMissing({key: _cli_string(value) for key, value in placeholders.items()})
     if isinstance(template, str):
-        return template.format_map(mapping)
+        return template.format_map(string_mapping)
     if isinstance(template, dict):
-        rendered: dict[str, Any] = {"method": template.get("method"), "path": template.get("path", "").format_map(mapping)}
+        rendered: dict[str, Any] = {"method": template.get("method"), "path": template.get("path", "").format_map(string_mapping)}
         if "body" in template and template["body"] is not None:
-            rendered["body"] = _render_body(template["body"], mapping)
+            rendered["body"] = _render_body(template["body"], string_mapping, placeholders)
         return rendered
     return template
 
 
-def _render_body(body: Any, mapping: dict[str, str]) -> Any:
+def _render_body(body: Any, string_mapping: dict[str, Any], raw_values: dict[str, Any]) -> Any:
     if isinstance(body, dict):
-        return {key: _render_body(val, mapping) for key, val in body.items()}
+        return {key: _render_body(val, string_mapping, raw_values) for key, val in body.items()}
     if isinstance(body, list):
-        return [_render_body(val, mapping) for val in body]
+        return [_render_body(val, string_mapping, raw_values) for val in body]
     if isinstance(body, str):
-        return body.format_map(mapping)
+        sole = _SOLE_PLACEHOLDER.match(body)
+        if sole and sole.group(1) in raw_values:
+            return raw_values[sole.group(1)]
+        return body.format_map(string_mapping)
     return body

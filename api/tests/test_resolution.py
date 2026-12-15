@@ -1,9 +1,9 @@
 def _setup_scope(client):
     region = client.post("/api/regions", json={"code": "NAMR", "name": "North America"}).json()
-    site = client.post(f"/api/regions/{region['id']}/sites", json={"code": "RDU", "name": "Raleigh"}).json()
-    usecase = client.post("/api/usecases", json={"code": "UserFile", "name": "User File"}).json()
+    site = client.post(f"/api/regions/{region['id']}/sites", json={"code": "RDU", "name": "Raleigh", "site_number": "00001"}).json()
     env = client.post("/api/environments", json={"code": "PRD", "name": "Production"}).json()
     product = client.post("/api/products", json={"code": "ONTAP", "name": "NetApp ONTAP"}).json()
+    usecase = client.post("/api/usecases", json={"product_id": product["id"], "code": "UserFile", "name": "User File"}).json()
     version = client.post(f"/api/products/{product['id']}/versions", json={"version": "9.14.1", "spec_content": "openapi: 3.0.0"}).json()
     setting = client.post(
         "/api/settings",
@@ -111,7 +111,7 @@ def test_environment_outweighs_site_and_usecase(client):
 
 def test_non_matching_value_is_excluded_even_if_more_specific(client):
     ctx = _setup_scope(client)
-    other_usecase = client.post("/api/usecases", json={"code": "Vault", "name": "Vault"}).json()
+    other_usecase = client.post("/api/usecases", json={"product_id": ctx["product"]["id"], "code": "Vault", "name": "Vault"}).json()
     client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False})
     client.post(
         "/api/values",
@@ -143,8 +143,40 @@ def test_resolve_renders_templates_with_placeholders(client):
     resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"], "file_namespace": "svm01"})
     data = resp.json()
     assert data["cli_get"] == "vserver nfs show -vserver svm01"
-    assert data["cli_set"] == "vserver nfs modify -vserver svm01 -enabled True"
+    # Lowercase, not Python's "True" - matches real CLI/JSON boolean syntax.
+    assert data["cli_set"] == "vserver nfs modify -vserver svm01 -enabled true"
     assert data["render_error"] is None
+
+
+def test_api_set_body_sole_placeholder_keeps_real_type(client):
+    ctx = _setup_scope(client)
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": False})
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={"api_set_template": {"method": "PUT", "path": "/protocols/nfs", "body": {"enabled": "{value}"}}},
+    )
+
+    resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"]})
+    data = resp.json()
+    # A real JSON boolean, not the string "false" or "False" - the sole
+    # placeholder in a body field keeps the resolved value's actual type.
+    assert data["api_set"]["body"] == {"enabled": False}
+    assert data["render_error"] is None
+
+
+def test_api_set_body_placeholder_embedded_in_text_still_stringifies(client):
+    ctx = _setup_scope(client)
+    client.post("/api/values", json={"setting_id": ctx["setting"]["id"], "value": True})
+    client.put(
+        f"/api/settings/{ctx['setting']['id']}",
+        json={"api_set_template": {"method": "PUT", "path": "/protocols/nfs", "body": {"enabled": "state={value}"}}},
+    )
+
+    resp = client.get("/api/resolve", params={"setting_id": ctx["setting"]["id"]})
+    data = resp.json()
+    # Not a sole placeholder (there's surrounding text) - falls back to
+    # lowercase string interpolation, same as a CLI template would.
+    assert data["api_set"]["body"] == {"enabled": "state=true"}
 
 
 def test_missing_placeholder_renders_literally_instead_of_failing(client):

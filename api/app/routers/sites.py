@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import emit_audit_event, serialize_model
@@ -10,6 +11,20 @@ from app.models.user import User
 from app.schemas.catalog import SiteCreate, SiteRead, SiteUpdate
 
 router = APIRouter(tags=["sites"])
+
+
+def _commit_or_409(db: Session) -> None:
+    """Site.site_number is globally unique (it's a real-world site ID that
+    can only ever belong to one region) and Site.code is unique per-region -
+    surface either violation as a clean 409 instead of a raw 500."""
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Site number must be unique, and site code must be unique within its region.",
+        ) from exc
 
 
 def _get_region_or_404(region_id: int, db: Session) -> Region:
@@ -41,7 +56,7 @@ def create_site(
     _get_region_or_404(region_id, db)
     site = Site(region_id=region_id, **payload.model_dump())
     db.add(site)
-    db.commit()
+    _commit_or_409(db)
     db.refresh(site)
     emit_audit_event(action="create", entity="sites", entity_id=site.id, actor=current_user.username, after=serialize_model(site))
     return site
@@ -60,7 +75,7 @@ def update_site(
     before = serialize_model(site)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(site, field, value)
-    db.commit()
+    _commit_or_409(db)
     db.refresh(site)
     emit_audit_event(
         action="update", entity="sites", entity_id=site.id, actor=current_user.username, before=before, after=serialize_model(site)

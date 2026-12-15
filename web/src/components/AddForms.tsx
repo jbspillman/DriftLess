@@ -1,7 +1,37 @@
 import { useEffect, useState } from "react";
-import { ApiError, environments, productVersions, products, usecases } from "../api/client";
-import type { DataType, Environment, NamespaceType, Product, ProductVersion, ResourceLevel, UseCase } from "../api/types";
+import { ApiError, environments, productVersions, products, regions, usecases } from "../api/client";
+import type { DataType, Environment, NamespaceType, Product, ProductVersion, Region, ResourceLevel, UseCase } from "../api/types";
 import { useToast } from "../context/ToastContext";
+
+export function RegionCheckboxList({
+  selectedIds,
+  onChange,
+}: {
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  const [regionList, setRegionList] = useState<Region[]>([]);
+
+  useEffect(() => {
+    regions.list().then(setRegionList).catch(() => setRegionList([]));
+  }, []);
+
+  function toggle(id: number) {
+    onChange(selectedIds.includes(id) ? selectedIds.filter((i) => i !== id) : [...selectedIds, id]);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", maxHeight: 150, overflowY: "auto" }}>
+      {regionList.map((r) => (
+        <label key={r.id} style={{ fontWeight: "normal", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+          <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggle(r.id)} />
+          {r.name}
+        </label>
+      ))}
+      {regionList.length === 0 && <span style={{ color: "#999", fontSize: "0.85rem" }}>No regions yet.</span>}
+    </div>
+  );
+}
 
 export function AddCodeNameForm({
   title,
@@ -38,6 +68,123 @@ export function AddCodeNameForm({
       <label>
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function AddUseCaseForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { product_id: number; code: string; name: string; applicable_region_ids: number[] }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [productId, setProductId] = useState("");
+  const [productList, setProductList] = useState<Product[]>([]);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [regionIds, setRegionIds] = useState<number[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    products.list().then(setProductList).catch(() => setProductList([]));
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await onAdd({ product_id: Number(productId), code, name, applicable_region_ids: regionIds });
+      showToast("UseCase / Pattern created.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 400 }}>
+      <h2>Add UseCase / Pattern</h2>
+      <label>
+        Product
+        <select value={productId} onChange={(e) => setProductId(e.target.value)} required style={inputStyle}>
+          <option value="">(select)</option>
+          {productList.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Code
+        <input value={code} onChange={(e) => setCode(e.target.value)} required style={inputStyle} />
+      </label>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} />
+      </label>
+      <label>
+        Applicable Regions (none checked = applies everywhere)
+        <RegionCheckboxList selectedIds={regionIds} onChange={setRegionIds} />
+      </label>
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
+        <button type="submit">Create</button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function AddSiteForm({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (data: { code: string; name: string; site_number: string }) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [siteNumber, setSiteNumber] = useState("");
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await onAdd({ code, name, site_number: siteNumber });
+      showToast("Site created.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Create failed");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} style={{ maxWidth: 400 }}>
+      <h2>Add Site</h2>
+      <label>
+        Site number (real-estate ID, globally unique)
+        <input value={siteNumber} onChange={(e) => setSiteNumber(e.target.value)} required style={inputStyle} placeholder="00070" />
+      </label>
+      <label>
+        Code
+        <input value={code} onChange={(e) => setCode(e.target.value)} required style={inputStyle} placeholder="NA-NE-CRL01" />
+      </label>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required style={inputStyle} placeholder="Carlstadt, NJ" />
       </label>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
       <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>

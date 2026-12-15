@@ -1,5 +1,5 @@
-from sqlalchemy import ForeignKey, JSON, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, ForeignKey, JSON, String, Table, Text, UniqueConstraint, select
+from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 
 from app.core.db import Base
 
@@ -22,17 +22,63 @@ class Site(Base):
     region_id: Mapped[int] = mapped_column(ForeignKey("regions.id"), nullable=False)
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    # External real-estate system's site number (e.g. "00070") - globally
+    # unique across all regions, unlike `code` which is only unique per-region.
+    # Kept as a string so a leading zero isn't silently dropped.
+    site_number: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
 
     region: Mapped["Region"] = relationship(back_populates="sites")
     clusters: Mapped[list["FileCluster"]] = relationship(back_populates="site", cascade="all, delete-orphan")
 
 
+# Which Regions a UseCase/Pattern explicitly applies to (empty = "applies
+# to every region" - same empty-means-all convention as
+# ConfigSetting.applicable_version_ids). This is a software-style
+# applicability constraint (which patterns exist where), not a physical
+# capacity constraint - see SiteApprovedDesign for that, which is
+# deliberately the opposite (empty = none, deny-by-default).
+usecase_applicable_regions = Table(
+    "usecase_applicable_regions",
+    Base.metadata,
+    Column("usecase_id", ForeignKey("usecases.id"), primary_key=True),
+    Column("region_id", ForeignKey("regions.id"), primary_key=True),
+)
+
+
 class UseCase(Base):
+    """A Pattern belongs to exactly one Product (e.g. "UserFile for ONTAP" and
+    "UserFile for OneFS" are separate rows) - RBAC/NFS/etc. settings already
+    differ by product catalog, so a pattern conflating both doesn't make
+    sense. `product_id` is nullable at the DB level only to avoid breaking
+    rows that predate this column - every new UseCase must specify one
+    (enforced in the Create schema), and existing untagged rows should be
+    assigned one via the edit form."""
+
     __tablename__ = "usecases"
+    __table_args__ = (UniqueConstraint("product_id", "code", name="uq_usecase_product_code"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+
+    product = relationship("Product")
+    applicable_regions = relationship("Region", secondary=usecase_applicable_regions)
+
+    @property
+    def applicable_region_ids(self) -> list[int]:
+        return [r.id for r in self.applicable_regions]
+
+    @property
+    def effective_applicable_region_ids(self) -> list[int]:
+        """What this UseCase actually applies to right now: the explicit
+        list if one was set, else every region (unset = all)."""
+        if self.applicable_regions:
+            return [r.id for r in self.applicable_regions]
+        session = object_session(self)
+        if session is None:
+            return []
+        return [r.id for r in session.scalars(select(Region)).all()]
 
 
 class BusinessUnit(Base):
@@ -97,3 +143,27 @@ class FileCluster(Base):
 
     site: Mapped["Site"] = relationship(back_populates="clusters")
     namespaces: Mapped[list["Namespace"]] = relationship(back_populates="cluster", cascade="all, delete-orphan")
+
+
+class SiteApprovedDesign(Base):
+    """An explicit (site, usecase, product_version) triple Engineering has
+    approved - e.g. a site too small for a 32-node OneFS cluster simply has
+    no row approving that version there. Deliberately deny-by-default: no
+    row for a given (site, usecase) means nothing is approved there yet,
+    the opposite of the empty-means-all convention used elsewhere (see
+    UseCase.effective_applicable_region_ids) - this constrains physical/
+    business reality, not software applicability, so there's no safe
+    "unset" default."""
+
+    __tablename__ = "site_approved_designs"
+    __table_args__ = (UniqueConstraint("site_id", "usecase_id", "product_version_id", name="uq_site_usecase_version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id"), nullable=False)
+    usecase_id: Mapped[int] = mapped_column(ForeignKey("usecases.id"), nullable=False)
+    product_version_id: Mapped[int] = mapped_column(ForeignKey("product_versions.id"), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    site: Mapped["Site"] = relationship()
+    usecase: Mapped["UseCase"] = relationship()
+    product_version: Mapped["ProductVersion"] = relationship()

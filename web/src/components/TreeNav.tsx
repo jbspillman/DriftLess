@@ -159,6 +159,17 @@ export function TreeNav({
 
   return (
     <nav style={{ width: 300, borderRight: "1px solid #e5e5e5", paddingRight: "1rem", ...treeFontStyle }}>
+      <Section title="UseCases / Patterns" onAdd={canEdit ? onAddUseCase : undefined}>
+        {usecaseList.map((uc) => (
+          <Row
+            key={uc.id}
+            label={`${uc.code} - ${uc.name}`}
+            selected={isSelected({ type: "usecase", id: uc.id })}
+            onClick={() => onSelect({ type: "usecase", id: uc.id })}
+          />
+        ))}
+      </Section>
+
       <Section title="Regions" onAdd={canEdit ? onAddRegion : undefined}>
         {regionList.map((region) => (
           <div key={region.id}>
@@ -175,7 +186,7 @@ export function TreeNav({
                 {expandedRegions[region.id].map((site) => (
                   <div key={site.id}>
                     <Row
-                      label={`${site.code} - ${site.name}`}
+                      label={`[${site.site_number}] ${site.code}`}
                       selected={isSelected({ type: "site", id: site.id, regionId: region.id })}
                       onClick={() => onSelect({ type: "site", id: site.id, regionId: region.id })}
                       onToggle={() => toggleSite(site.id)}
@@ -249,17 +260,6 @@ export function TreeNav({
             label={`${pd.code} - ${pd.name}`}
             selected={isSelected({ type: "placeholderdoc", id: pd.id })}
             onClick={() => onSelect({ type: "placeholderdoc", id: pd.id })}
-          />
-        ))}
-      </Section>
-
-      <Section title="UseCases / Patterns" onAdd={canEdit ? onAddUseCase : undefined}>
-        {usecaseList.map((uc) => (
-          <Row
-            key={uc.id}
-            label={`${uc.code} - ${uc.name}`}
-            selected={isSelected({ type: "usecase", id: uc.id })}
-            onClick={() => onSelect({ type: "usecase", id: uc.id })}
           />
         ))}
       </Section>

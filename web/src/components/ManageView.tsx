@@ -10,6 +10,7 @@ import {
   products,
   productVersions,
   regions,
+  siteApprovedDesigns,
   sites,
   usecases,
 } from "../api/client";
@@ -24,10 +25,20 @@ import type {
   ProductVersion,
   Region,
   Site,
+  SiteApprovedDesign,
   UseCase,
 } from "../api/types";
-import { AddClusterForm, AddCodeNameForm, AddGlobalDefaultForm, AddNamespaceForm, AddPlaceholderDocForm, AddVersionForm } from "./AddForms";
-import { CodeNameForm } from "./CodeNameForm";
+import {
+  AddClusterForm,
+  AddCodeNameForm,
+  AddGlobalDefaultForm,
+  AddNamespaceForm,
+  AddPlaceholderDocForm,
+  AddSiteForm,
+  AddUseCaseForm,
+  AddVersionForm,
+} from "./AddForms";
+import { CodeNameForm, SiteForm, UseCaseForm } from "./CodeNameForm";
 import { SettingsForProductPanel } from "./SettingsForProductPanel";
 import { TreeNav, type SelectedNode } from "./TreeNav";
 import { useToast } from "../context/ToastContext";
@@ -148,8 +159,7 @@ export function ManageView({
           />
         )}
         {addMode?.type === "usecase" && (
-          <AddCodeNameForm
-            title="Add UseCase / Pattern"
+          <AddUseCaseForm
             onCancel={() => setAddMode(null)}
             onAdd={async (data) => {
               const created = await usecases.create(data);
@@ -184,8 +194,7 @@ export function ManageView({
           />
         )}
         {addMode?.type === "site" && (
-          <AddCodeNameForm
-            title="Add Site"
+          <AddSiteForm
             onCancel={() => setAddMode(null)}
             onAdd={async (data) => {
               const created = await sites.create(addMode.regionId, data);
@@ -355,21 +364,179 @@ function SiteDetail({
   }, [siteId]);
   if (!site) return null;
   return (
-    <CodeNameForm
-      title="Site"
-      entity={site}
-      canEdit={canEdit}
-      onSave={async (data) => {
-        await sites.update(siteId, data);
-        onChanged();
-      }}
-      onDelete={async () => {
-        await sites.remove(siteId);
-        onChanged();
-        onDeleted();
-      }}
-      extraActions={canEdit ? <button onClick={onAddCluster}>+ Add File Cluster at this Site</button> : undefined}
-    />
+    <div>
+      <SiteForm
+        title="Site"
+        entity={site}
+        canEdit={canEdit}
+        onSave={async (data) => {
+          await sites.update(siteId, data);
+          onChanged();
+        }}
+        onDelete={async () => {
+          await sites.remove(siteId);
+          onChanged();
+          onDeleted();
+        }}
+        extraActions={canEdit ? <button onClick={onAddCluster}>+ Add File Cluster at this Site</button> : undefined}
+      />
+      <ApprovedDesignsManager siteId={siteId} canEdit={canEdit} />
+    </div>
+  );
+}
+
+function ApprovedDesignsManager({ siteId, canEdit }: { siteId: number; canEdit: boolean }) {
+  const [designs, setDesigns] = useState<SiteApprovedDesign[]>([]);
+  const [usecaseList, setUsecaseList] = useState<UseCase[]>([]);
+  const [productList, setProductList] = useState<Product[]>([]);
+  const [versionsByProduct, setVersionsByProduct] = useState<Record<number, ProductVersion[]>>({});
+  const [usecaseId, setUsecaseId] = useState("");
+  const [productId, setProductId] = useState("");
+  const [versionId, setVersionId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  function reload() {
+    siteApprovedDesigns.listBySite(siteId).then(setDesigns).catch(() => setDesigns([]));
+  }
+
+  useEffect(() => {
+    reload();
+    usecases.list().then(setUsecaseList).catch(() => setUsecaseList([]));
+    products.list().then(setProductList).catch(() => setProductList([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteId]);
+
+  // Versions for every product, fetched eagerly rather than only for
+  // whichever product happens to be selected in the add-form below - the
+  // table needs to resolve every existing design's product/version
+  // regardless of add-form state.
+  useEffect(() => {
+    if (productList.length === 0) return;
+    Promise.all(productList.map((p) => productVersions.listByProduct(p.id).then((list) => [p.id, list] as const))).then((pairs) =>
+      setVersionsByProduct(Object.fromEntries(pairs)),
+    );
+  }, [productList]);
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await siteApprovedDesigns.create(siteId, {
+        usecase_id: Number(usecaseId),
+        product_version_id: Number(versionId),
+        notes: notes || null,
+      });
+      setUsecaseId("");
+      setProductId("");
+      setVersionId("");
+      setNotes("");
+      reload();
+      showToast("Approved design added.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Add failed");
+    }
+  }
+
+  async function handleRemove(id: number) {
+    await siteApprovedDesigns.remove(id);
+    reload();
+    showToast("Approved design removed.");
+  }
+
+  const versionList = productId ? (versionsByProduct[Number(productId)] ?? []) : [];
+
+  return (
+    <div style={{ marginTop: "1.5rem" }}>
+      <h3>Approved Designs</h3>
+      <p style={{ color: "#666", fontSize: "0.85rem" }}>
+        Which Product + Version combos are approved at this Site, per UseCase/Pattern - e.g. a small site may not have
+        room for a full-size cluster. No row here for a given Pattern means nothing is approved for it yet (deny-by-
+        default) - the Lookup page only offers what's listed below.
+      </p>
+      {designs.length === 0 && <p style={{ color: "#999" }}>No approved designs yet.</p>}
+      {designs.length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "0.75rem" }}>
+          <thead>
+            <tr>
+              {["Pattern", "Product", "Version", "Notes", ""].map((h) => (
+                <th key={h} style={{ textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.3rem" }}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {designs.map((d) => {
+              const usecase = usecaseList.find((u) => u.id === d.usecase_id);
+              const version = Object.values(versionsByProduct)
+                .flat()
+                .find((v) => v.id === d.product_version_id);
+              const product = version ? productList.find((p) => p.id === version.product_id) : undefined;
+              return (
+                <tr key={d.id}>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{usecase?.name ?? d.usecase_id}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{product?.name ?? "-"}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{version?.version ?? d.product_version_id}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{d.notes ?? ""}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>
+                    {canEdit && (
+                      <button onClick={() => handleRemove(d.id)} style={{ color: "crimson" }}>
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {canEdit && (
+        <form onSubmit={handleAdd} style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end", flexWrap: "wrap", maxWidth: 700 }}>
+          <label>
+            Pattern
+            <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} required style={inputStyle}>
+              <option value="">(select)</option>
+              {usecaseList.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Product
+            <select value={productId} onChange={(e) => setProductId(e.target.value)} required style={inputStyle}>
+              <option value="">(select)</option>
+              {productList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Version
+            <select value={versionId} onChange={(e) => setVersionId(e.target.value)} required disabled={!productId} style={inputStyle}>
+              <option value="">(select)</option>
+              {versionList.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.version}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Notes (why)
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} style={inputStyle} placeholder="e.g. limited DC space" />
+          </label>
+          <button type="submit">+ Approve</button>
+        </form>
+      )}
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+    </div>
   );
 }
 
@@ -636,20 +803,164 @@ function UseCaseDetail({
   const usecase = useLoaded<UseCase>(() => usecases.list().then((list) => list.find((u) => u.id === usecaseId)!), [usecaseId]);
   if (!usecase) return null;
   return (
-    <CodeNameForm
-      title="UseCase / Pattern"
-      entity={usecase}
-      canEdit={canEdit}
-      onSave={async (data) => {
-        await usecases.update(usecaseId, data);
-        onChanged();
-      }}
-      onDelete={async () => {
-        await usecases.remove(usecaseId);
-        onChanged();
-        onDeleted();
-      }}
-    />
+    <div>
+      <UseCaseForm
+        title="UseCase / Pattern"
+        entity={usecase}
+        canEdit={canEdit}
+        onSave={async (data) => {
+          await usecases.update(usecaseId, data);
+          onChanged();
+        }}
+        onDelete={async () => {
+          await usecases.remove(usecaseId);
+          onChanged();
+          onDeleted();
+        }}
+      />
+      <UseCaseApprovedDesignsManager usecaseId={usecaseId} productId={usecase.product_id} canEdit={canEdit} />
+    </div>
+  );
+}
+
+function UseCaseApprovedDesignsManager({
+  usecaseId,
+  productId,
+  canEdit,
+}: {
+  usecaseId: number;
+  productId: number | null;
+  canEdit: boolean;
+}) {
+  const [designs, setDesigns] = useState<SiteApprovedDesign[]>([]);
+  const [siteList, setSiteList] = useState<Site[]>([]);
+  const [versionList, setVersionList] = useState<ProductVersion[]>([]);
+  const [siteId, setSiteId] = useState("");
+  const [versionId, setVersionId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  function reload() {
+    siteApprovedDesigns.listByUsecase(usecaseId).then(setDesigns).catch(() => setDesigns([]));
+  }
+
+  useEffect(() => {
+    reload();
+    siteListAcrossRegions().then(setSiteList).catch(() => setSiteList([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usecaseId]);
+
+  useEffect(() => {
+    if (!productId) {
+      setVersionList([]);
+      return;
+    }
+    productVersions.listByProduct(productId).then(setVersionList).catch(() => setVersionList([]));
+  }, [productId]);
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await siteApprovedDesigns.createForUsecase(usecaseId, {
+        site_id: Number(siteId),
+        product_version_id: Number(versionId),
+        notes: notes || null,
+      });
+      setSiteId("");
+      setVersionId("");
+      setNotes("");
+      reload();
+      showToast("Approved design added.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Add failed");
+    }
+  }
+
+  async function handleRemove(id: number) {
+    await siteApprovedDesigns.remove(id);
+    reload();
+    showToast("Approved design removed.");
+  }
+
+  return (
+    <div style={{ marginTop: "1.5rem" }}>
+      <h3>Approved Designs</h3>
+      <p style={{ color: "#666", fontSize: "0.85rem" }}>
+        Which Sites have this Pattern approved, and at which Version - the reciprocal view to the one on each Site's
+        own detail page. No row for a Site means this Pattern isn't approved there yet (deny-by-default).
+      </p>
+      {!productId && <p style={{ color: "#b45309" }}>Assign a Product to this Pattern above before adding approved designs.</p>}
+      {designs.length === 0 && <p style={{ color: "#999" }}>No approved designs yet.</p>}
+      {designs.length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "0.75rem" }}>
+          <thead>
+            <tr>
+              {["Site", "Version", "Notes", ""].map((h) => (
+                <th key={h} style={{ textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.3rem" }}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {designs.map((d) => {
+              const site = siteList.find((s) => s.id === d.site_id);
+              const version = versionList.find((v) => v.id === d.product_version_id);
+              return (
+                <tr key={d.id}>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>
+                    {site ? `[${site.site_number}] ${site.code}` : d.site_id}
+                  </td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{version?.version ?? d.product_version_id}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>{d.notes ?? ""}</td>
+                  <td style={{ borderBottom: "1px solid #eee", padding: "0.3rem" }}>
+                    {canEdit && (
+                      <button onClick={() => handleRemove(d.id)} style={{ color: "crimson" }}>
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {canEdit && productId && (
+        <form onSubmit={handleAdd} style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end", flexWrap: "wrap", maxWidth: 700 }}>
+          <label>
+            Site
+            <select value={siteId} onChange={(e) => setSiteId(e.target.value)} required style={inputStyle}>
+              <option value="">(select)</option>
+              {siteList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  [{s.site_number}] {s.code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Version
+            <select value={versionId} onChange={(e) => setVersionId(e.target.value)} required style={inputStyle}>
+              <option value="">(select)</option>
+              {versionList.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.version}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Notes (why)
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} style={inputStyle} placeholder="e.g. limited DC space" />
+          </label>
+          <button type="submit">+ Approve</button>
+        </form>
+      )}
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+    </div>
   );
 }
 
@@ -703,6 +1014,8 @@ function ProductDetail({
   const [copyTargets, setCopyTargets] = useState<Record<number, string>>({});
   const [copyStatus, setCopyStatus] = useState<Record<number, string>>({});
   const [expandedEndpoints, setExpandedEndpoints] = useState<Record<number, boolean>>({});
+  const [editingVersion, setEditingVersion] = useState<Record<number, boolean>>({});
+  const [versionDrafts, setVersionDrafts] = useState<Record<number, { version: string; spec_content: string }>>({});
   const { showToast } = useToast();
 
   async function refreshVersions() {
@@ -713,6 +1026,24 @@ function ProductDetail({
   useEffect(() => {
     refreshVersions().catch(() => setVersions([]));
   }, [productId]);
+
+  function toggleEditVersion(v: ProductVersion) {
+    setEditingVersion((prev) => ({ ...prev, [v.id]: !prev[v.id] }));
+    setVersionDrafts((prev) => (prev[v.id] ? prev : { ...prev, [v.id]: { version: v.version, spec_content: v.spec_content } }));
+  }
+
+  async function handleSaveVersion(versionId: number) {
+    const draft = versionDrafts[versionId];
+    if (!draft) return;
+    try {
+      await productVersions.update(versionId, draft);
+      await refreshVersions();
+      setEditingVersion((prev) => ({ ...prev, [versionId]: false }));
+      showToast("Product version saved.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Save failed");
+    }
+  }
 
   async function handleDeleteVersion(versionId: number) {
     if (!window.confirm("Delete this version?")) return;
@@ -772,12 +1103,47 @@ function ProductDetail({
                       {expandedEndpoints[v.id] ? "Hide" : "Browse"} API endpoints ({v.spec_endpoints?.length ?? 0})
                     </button>
                     {canEdit && (
+                      <button onClick={() => toggleEditVersion(v)} style={{ fontSize: "0.8rem" }}>
+                        {editingVersion[v.id] ? "Cancel edit" : "Edit"}
+                      </button>
+                    )}
+                    {canEdit && (
                       <button onClick={() => handleDeleteVersion(v.id)} style={{ color: "crimson", fontSize: "0.8rem" }}>
                         Remove
                       </button>
                     )}
                   </div>
                 </div>
+                {canEdit && editingVersion[v.id] && versionDrafts[v.id] && (
+                  <div style={{ marginTop: "0.4rem", display: "flex", flexDirection: "column", gap: "0.4rem", maxWidth: 520 }}>
+                    <label style={{ fontSize: "0.8rem" }}>
+                      Version
+                      <input
+                        value={versionDrafts[v.id].version}
+                        onChange={(e) =>
+                          setVersionDrafts((prev) => ({ ...prev, [v.id]: { ...prev[v.id], version: e.target.value } }))
+                        }
+                        style={{ ...inputStyle, fontFamily: "monospace" }}
+                      />
+                    </label>
+                    <label style={{ fontSize: "0.8rem" }}>
+                      Swagger/OpenAPI spec (YAML or JSON)
+                      <textarea
+                        value={versionDrafts[v.id].spec_content}
+                        onChange={(e) =>
+                          setVersionDrafts((prev) => ({ ...prev, [v.id]: { ...prev[v.id], spec_content: e.target.value } }))
+                        }
+                        rows={10}
+                        style={{ ...inputStyle, fontFamily: "monospace", fontSize: "0.8rem", resize: "vertical" }}
+                      />
+                    </label>
+                    <div>
+                      <button onClick={() => handleSaveVersion(v.id)} style={{ fontSize: "0.8rem" }}>
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {expandedEndpoints[v.id] && (
                   <div style={{ marginTop: "0.3rem", fontSize: "0.8rem" }}>
                     {v.spec_endpoints && v.spec_endpoints.length > 0 ? (

@@ -10,6 +10,7 @@ import {
   productVersions,
   regions,
   resolve,
+  siteApprovedDesigns,
   sites,
   usecases,
 } from "../api/client";
@@ -28,6 +29,7 @@ import type {
   Region,
   ResolvedSetting,
   Site,
+  SiteApprovedDesign,
   UseCase,
 } from "../api/types";
 
@@ -76,9 +78,42 @@ export function ResolveLookup() {
 
   const [siteList, setSiteList] = useState<Site[]>([]);
   const [versionList, setVersionList] = useState<ProductVersion[]>([]);
+  const [allVersions, setAllVersions] = useState<ProductVersion[]>([]);
+  const [approvedDesigns, setApprovedDesigns] = useState<SiteApprovedDesign[]>([]);
   const [results, setResults] = useState<ResolvedSetting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Hard restriction: once both Site and Pattern are picked, Product/Version
+  // narrow to only what Engineering has explicitly approved for that pair -
+  // deny-by-default (see SiteApprovedDesign on the backend), not a hint.
+  const restrictingToApprovedDesigns = Boolean(siteId && usecaseId);
+  const approvedVersionIds = new Set(approvedDesigns.map((d) => d.product_version_id));
+  const approvedProductIds = new Set(
+    allVersions.filter((v) => approvedVersionIds.has(v.id)).map((v) => v.product_id),
+  );
+  const visibleProductList = restrictingToApprovedDesigns ? productList.filter((p) => approvedProductIds.has(p.id)) : productList;
+
+  // Pattern options narrow by Region (UseCase.effective_applicable_region_ids,
+  // empty = applies everywhere) - independent of the Site+Pattern -> Product/
+  // Version restriction above, which is about physical capacity, not policy.
+  // Also narrow by Product, since a Pattern now belongs to exactly one.
+  const visibleUsecaseList = usecaseList.filter((u) => {
+    if (productId && u.product_id !== Number(productId)) return false;
+    if (regionId && !u.effective_applicable_region_ids.includes(Number(regionId))) return false;
+    return true;
+  });
+
+  // Default Environment to PRD once the list loads, same "sensible default,
+  // not a hard requirement" spirit as Version defaulting to latest above -
+  // a user can still pick UAT, this just saves the click for the common case.
+  useEffect(() => {
+    if (!environmentId && environmentList.length > 0) {
+      const prd = environmentList.find((e) => e.code === "PRD");
+      if (prd) setEnvironmentId(String(prd.id));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [environmentList]);
 
   const [clusterId, setClusterId] = useState("");
   const [clusterList, setClusterList] = useState<FileCluster[]>([]);
@@ -104,8 +139,56 @@ export function ResolveLookup() {
       setVersionId("");
       return;
     }
-    productVersions.listByProduct(Number(productId)).then(setVersionList).catch(() => setVersionList([]));
-  }, [productId]);
+    productVersions
+      .listByProduct(Number(productId))
+      .then((list) => (restrictingToApprovedDesigns ? list.filter((v) => approvedVersionIds.has(v.id)) : list))
+      .then((filtered) => {
+        setVersionList(filtered);
+        // Default to "latest" (highest id = most recently onboarded version)
+        // once a Product is picked and nothing's been chosen yet.
+        setVersionId((current) => {
+          if (current && filtered.some((v) => String(v.id) === current)) return current;
+          if (filtered.length === 0) return "";
+          return String(filtered.reduce((latest, v) => (v.id > latest.id ? v : latest)).id);
+        });
+      })
+      .catch(() => setVersionList([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId, restrictingToApprovedDesigns, approvedDesigns]);
+
+  // All versions across every product, purely to map an approved design's
+  // product_version_id back to its product_id (so the Product dropdown
+  // itself can be narrowed, not just Version once a Product is chosen).
+  useEffect(() => {
+    if (productList.length === 0) {
+      setAllVersions([]);
+      return;
+    }
+    Promise.all(productList.map((p) => productVersions.listByProduct(p.id)))
+      .then((lists) => setAllVersions(lists.flat()))
+      .catch(() => setAllVersions([]));
+  }, [productList]);
+
+  useEffect(() => {
+    if (!siteId || !usecaseId) {
+      setApprovedDesigns([]);
+      return;
+    }
+    siteApprovedDesigns
+      .listBySite(Number(siteId), Number(usecaseId))
+      .then(setApprovedDesigns)
+      .catch(() => setApprovedDesigns([]));
+  }, [siteId, usecaseId]);
+
+  // If a Product was already picked before Site+Pattern narrowed things
+  // down, and it's no longer approved for this pair, drop the stale
+  // selection instead of leaving it selected but hidden from the dropdown.
+  useEffect(() => {
+    if (restrictingToApprovedDesigns && productId && !approvedProductIds.has(Number(productId))) {
+      setProductId("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restrictingToApprovedDesigns, approvedDesigns]);
 
   useEffect(() => {
     // Clusters belonging to the selected Site, narrowed to the selected
@@ -218,7 +301,10 @@ export function ResolveLookup() {
     const parts: string[] = [];
     if (ms.namespace_type) parts.push(`Namespace=${ms.namespace_type}`);
     if (ms.region_id) parts.push(`Region=${regionList.find((r) => r.id === ms.region_id)?.code ?? ms.region_id}`);
-    if (ms.site_id) parts.push(`Site=${siteList.find((s) => s.id === ms.site_id)?.code ?? ms.site_id}`);
+    if (ms.site_id) {
+      const site = siteList.find((s) => s.id === ms.site_id);
+      parts.push(`Site=${site ? `[${site.site_number}] ${site.code}` : ms.site_id}`);
+    }
     if (ms.business_unit_id)
       parts.push(`BusinessUnit=${businessUnitList.find((b) => b.id === ms.business_unit_id)?.code ?? ms.business_unit_id}`);
     if (ms.usecase_id) parts.push(`UseCase=${usecaseList.find((u) => u.id === ms.usecase_id)?.code ?? ms.usecase_id}`);
@@ -237,29 +323,21 @@ export function ResolveLookup() {
         the expected configuration for that combination.
       </p>
 
-      {/* Ordered to match how a build engineer actually asks for this: "retrieve the config to build
-          <Product> for <Business Unit> in <Region>/<Site>, <Version>, as a <Environment> cluster." Site/Version
-          are structural cascades (Site narrows by the chosen Region, Version by the chosen Product) - Business
-          Unit/Region/UseCase stay independent since nothing ties them together in the data model. */}
+      {/* Pattern drives everything else here: which Product applies at a given
+          Site often depends on the Pattern (e.g. a small site's "UserFile"
+          pattern is ONTAP, a large site's is OneFS - see SiteApprovedDesign),
+          so Pattern is the first real decision, then Region/Site (location),
+          then Product/Version narrow automatically once both are known.
+          Business Unit/Environment/Namespace Type stay independent since
+          nothing ties them to the others in the data model. */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
         <label>
-          Product
-          <select value={productId} onChange={(e) => setProductId(e.target.value)} style={selectStyle}>
-            <option value="">(select)</option>
-            {productList.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Business Unit
-          <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
+          UseCase / Pattern
+          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
             <option value="">(any)</option>
-            {businessUnitList.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
+            {visibleUsecaseList.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
               </option>
             ))}
           </select>
@@ -269,8 +347,17 @@ export function ResolveLookup() {
           <select
             value={regionId}
             onChange={(e) => {
-              setRegionId(e.target.value);
+              const newRegionId = e.target.value;
+              setRegionId(newRegionId);
               setSiteId(""); // explicit region change - Site no longer necessarily valid
+              // Pattern no longer necessarily valid either, if it's restricted
+              // to specific regions and this isn't one of them.
+              if (usecaseId) {
+                const usecase = usecaseList.find((u) => String(u.id) === usecaseId);
+                if (usecase && newRegionId && !usecase.effective_applicable_region_ids.includes(Number(newRegionId))) {
+                  setUsecaseId("");
+                }
+              }
             }}
             style={selectStyle}
           >
@@ -302,10 +389,44 @@ export function ResolveLookup() {
             <option value="">(any)</option>
             {siteList.map((s) => (
               <option key={s.id} value={s.id}>
-                {regionId ? s.name : `${s.name} (${regionList.find((r) => r.id === s.region_id)?.code ?? s.region_id})`}
+                {regionId
+                  ? `[${s.site_number}] ${s.code}`
+                  : `[${s.site_number}] ${s.code} (${regionList.find((r) => r.id === s.region_id)?.code ?? s.region_id})`}
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          Product
+          <select
+            value={productId}
+            onChange={(e) => {
+              const newProductId = e.target.value;
+              setProductId(newProductId);
+              // Pattern no longer necessarily valid either, if it belongs to
+              // a different Product than the one just picked.
+              if (usecaseId) {
+                const usecase = usecaseList.find((u) => String(u.id) === usecaseId);
+                if (usecase && newProductId && usecase.product_id !== Number(newProductId)) {
+                  setUsecaseId("");
+                }
+              }
+            }}
+            style={selectStyle}
+            disabled={restrictingToApprovedDesigns && visibleProductList.length === 0}
+          >
+            <option value="">(select)</option>
+            {visibleProductList.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {restrictingToApprovedDesigns && visibleProductList.length === 0 && (
+            <span style={{ color: "#b45309", fontSize: "0.8rem" }}>
+              No approved designs for this Site + Pattern yet - add one under Manage &gt; Site.
+            </span>
+          )}
         </label>
         <label>
           Product Version
@@ -317,6 +438,20 @@ export function ResolveLookup() {
               </option>
             ))}
           </select>
+          {restrictingToApprovedDesigns && productId && versionList.length === 0 && (
+            <span style={{ color: "#b45309", fontSize: "0.8rem" }}>No approved version of this Product for this Site + Pattern.</span>
+          )}
+        </label>
+        <label>
+          Business Unit
+          <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {businessUnitList.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           Environment
@@ -325,17 +460,6 @@ export function ResolveLookup() {
             {environmentList.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          UseCase / Pattern
-          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
-            <option value="">(any)</option>
-            {usecaseList.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
               </option>
             ))}
           </select>

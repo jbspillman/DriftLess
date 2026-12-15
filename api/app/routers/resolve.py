@@ -40,6 +40,10 @@ def _extract_placeholders(request: Request) -> dict[str, str]:
 
 
 def _render_for_setting(setting: ConfigSetting, value: Any, placeholders: dict[str, str]) -> dict[str, Any]:
+    # set_placeholders carries "value" at its real resolved type (bool/int/
+    # dict/...), not coerced to str - render_template needs that to render a
+    # bool correctly in both a CLI flag (lowercase) and a JSON body (a real
+    # boolean, not a quoted string).
     # Unsupplied placeholders render as literal `{name}` text (see
     # render_template/_LiteralOnMissing) rather than failing - so a CLI/API
     # command still renders with whatever identifiers are known, and the

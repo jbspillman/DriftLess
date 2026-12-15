@@ -25,13 +25,25 @@ _DIMENSION_MODELS = {
     "product_version_id": ProductVersion,
     "environment_id": Environment,
 }
+_SCOPE_FIELDS = (*_DIMENSION_MODELS.keys(), "namespace_type")
 
 
-def _validate_dimensions(data: dict, db: Session) -> None:
+def _is_global_default(config_value: ConfigValue) -> bool:
+    return all(getattr(config_value, field) is None for field in _SCOPE_FIELDS)
+
+
+def _validate_dimensions(data: dict, db: Session, setting: ConfigSetting) -> None:
     for field, model in _DIMENSION_MODELS.items():
         value = data.get(field)
         if value is not None and db.get(model, value) is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{model.__name__} not found")
+    usecase_id = data.get("usecase_id")
+    if usecase_id is not None:
+        usecase = db.get(UseCase, usecase_id)
+        if usecase.product_id is not None and usecase.product_id != setting.product_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="This Pattern belongs to a different Product than this setting"
+            )
 
 
 def _get_value_or_404(value_id: int, db: Session) -> ConfigValue:
@@ -80,10 +92,11 @@ def list_values(
 def create_value(
     payload: ConfigValueCreate, db: Session = Depends(get_db), current_user: User = Depends(require_admin)
 ) -> ConfigValue:
-    if db.get(ConfigSetting, payload.setting_id) is None:
+    setting = db.get(ConfigSetting, payload.setting_id)
+    if setting is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Config setting not found")
     data = payload.model_dump(mode="json")
-    _validate_dimensions(data, db)
+    _validate_dimensions(data, db, setting)
     config_value = ConfigValue(**data, created_by=current_user.username)
     db.add(config_value)
     db.commit()
@@ -117,7 +130,14 @@ def update_value(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Config value is locked - unlock it before editing")
     before = serialize_model(config_value)
     data = payload.model_dump(exclude_unset=True, mode="json")
-    _validate_dimensions(data, db)
+    setting = db.get(ConfigSetting, config_value.setting_id)
+    _validate_dimensions(data, db, setting)
+    if _is_global_default(config_value) and any(field in data and data[field] is not None for field in _SCOPE_FIELDS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This is the global default (all-null scope) - its scope can't be changed via edit, since that would "
+            "repurpose the one row everything falls back to. Create a new override instead.",
+        )
     _snapshot_history(config_value, current_user.username, db)
     for field, value in data.items():
         setattr(config_value, field, value)
