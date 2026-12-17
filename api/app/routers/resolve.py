@@ -8,6 +8,7 @@ from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.models.config_setting import ConfigSetting
 from app.models.config_value import ConfigValue
+from app.models.global_default import GlobalDefault
 from app.models.namespace import NamespaceType
 from app.models.user import User
 from app.schemas.resolve import ResolvedSettingRead
@@ -39,24 +40,52 @@ def _extract_placeholders(request: Request) -> dict[str, str]:
     return {key: value for key, value in request.query_params.items() if key not in _SCOPE_PARAM_NAMES and value != ""}
 
 
+def _render_set(setting: ConfigSetting, item_value: Any, placeholders: dict[str, str]) -> tuple[Any, Any]:
+    # "value_word" is a second rendering of the same bool for CLI commands
+    # that take enable/disable as a word (e.g. `isi services nfs disable`)
+    # rather than a `--flag=<bool>` style - "value" still renders true/false
+    # for the settings that need that instead (e.g. --enabled={value}).
+    value_word = {True: "enable", False: "disable"}.get(item_value, item_value)
+    set_placeholders = {**placeholders, "value": item_value, "value_word": value_word}
+    return (
+        render_template(setting.api_set_template, set_placeholders),
+        render_template(setting.cli_set_template, set_placeholders),
+    )
+
+
 def _render_for_setting(setting: ConfigSetting, value: Any, placeholders: dict[str, str]) -> dict[str, Any]:
-    # set_placeholders carries "value" at its real resolved type (bool/int/
-    # dict/...), not coerced to str - render_template needs that to render a
-    # bool correctly in both a CLI flag (lowercase) and a JSON body (a real
-    # boolean, not a quoted string).
     # Unsupplied placeholders render as literal `{name}` text (see
     # render_template/_LiteralOnMissing) rather than failing - so a CLI/API
     # command still renders with whatever identifiers are known, and the
     # rest still shown as a template. render_error is reserved for a
     # genuinely malformed template (e.g. an unmatched brace), not a missing
     # placeholder - that's expected and common, not an error.
-    set_placeholders = {**placeholders, "value": value}
     try:
+        # LIST-typed settings apply one element at a time - the vendor API
+        # has no "set the whole list" call (e.g. NTP servers: one POST per
+        # server, no bulk endpoint) - so the set-template renders once per
+        # element instead of once for the whole array. api_set/cli_set stay
+        # null in this case; api_set_each/cli_set_each carry the per-item
+        # renders instead, in the same order as the stored list.
+        if setting.data_type == "list" and isinstance(value, list):
+            rendered = [_render_set(setting, item, placeholders) for item in value]
+            return {
+                "api_get": render_template(setting.api_get_template, placeholders),
+                "api_set": None,
+                "cli_get": render_template(setting.cli_get_template, placeholders),
+                "cli_set": None,
+                "api_set_each": [r[0] for r in rendered] or None,
+                "cli_set_each": [r[1] for r in rendered] or None,
+                "render_error": None,
+            }
+        api_set, cli_set = _render_set(setting, value, placeholders)
         return {
             "api_get": render_template(setting.api_get_template, placeholders),
-            "api_set": render_template(setting.api_set_template, set_placeholders),
+            "api_set": api_set,
             "cli_get": render_template(setting.cli_get_template, placeholders),
-            "cli_set": render_template(setting.cli_set_template, set_placeholders),
+            "cli_set": cli_set,
+            "api_set_each": None,
+            "cli_set_each": None,
             "render_error": None,
         }
     except (ValueError, IndexError) as exc:
@@ -65,6 +94,8 @@ def _render_for_setting(setting: ConfigSetting, value: Any, placeholders: dict[s
             "api_set": None,
             "cli_get": None,
             "cli_set": None,
+            "api_set_each": None,
+            "cli_set_each": None,
             "render_error": f"Malformed template for setting '{setting.key}': {exc}",
         }
 
@@ -84,6 +115,13 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
     matched_scope = None
     if resolved:
         cv: ConfigValue = resolved.config_value
+        # Resolved here (not left for the frontend to look up) so
+        # ResolveLookup can show "from Variable: X" without having to load
+        # the whole Variables catalog just for this.
+        source_variable_code = None
+        if cv.source_variable_id is not None:
+            variable = db.get(GlobalDefault, cv.source_variable_id)
+            source_variable_code = variable.code if variable else None
         matched_scope = {
             "config_value_id": cv.id,
             "region_id": cv.region_id,
@@ -94,6 +132,7 @@ def _resolve_item(db: Session, setting: ConfigSetting, target: ScopeTarget, plac
             "environment_id": cv.environment_id,
             "namespace_type": cv.namespace_type,
             "score": resolved.score,
+            "source_variable_code": source_variable_code,
         }
     return {
         "setting_id": setting.id,

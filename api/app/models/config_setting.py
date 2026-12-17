@@ -13,6 +13,11 @@ class DataType(str, enum.Enum):
     STRING = "string"
     ENUM = "enum"
     JSON = "json"
+    # A JSON array where each element is applied via its own separate CLI/API
+    # call (e.g. NTP servers - the vendor API only ever creates one at a
+    # time, there's no single "set the whole list" request) - see
+    # resolve.py's per-element rendering for LIST-typed values.
+    LIST = "list"
 
 
 class ResourceLevel(str, enum.Enum):

@@ -5,11 +5,16 @@ from app.core.db import Base
 
 
 class GlobalDefault(Base):
-    """A reusable reference value (e.g. 'Standard NTP Servers') independent
-    of any Product - meant to be copied as a one-time starting point when
-    creating a ConfigValue, not linked/resolved live. Picking one just
-    pre-fills a value in the UI; there is no ongoing relationship stored
-    anywhere once that happens."""
+    """A reusable reference value (e.g. 'Standard NTP Servers'), called
+    "Variable" in the UI, independent of any Product - meant to be copied as
+    a starting point when creating a ConfigValue via "Prefill". Not resolved
+    live (ConfigSetting templates never reference a GlobalDefault directly -
+    see app/routers/resolve.py), but a ConfigValue created via Prefill does
+    remember which GlobalDefault it came from (ConfigValue.source_variable_id)
+    so an edit here can optionally be pushed out to everything that was
+    prefilled from it - see GET/POST /api/global-defaults/{id}/impact and
+    /apply. A ConfigValue typed independently (never prefilled) has no
+    connection to any GlobalDefault and is never touched by that push."""
 
     __tablename__ = "global_defaults"
 

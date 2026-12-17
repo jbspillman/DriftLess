@@ -18,6 +18,9 @@ class ConfigValueCreate(BaseModel):
     value: Any
     notes: str | None = None
     change_request_ref: str | None = None
+    # Set when this value was created via "Prefill from Variable" - see
+    # GlobalDefault.__doc__ for what this enables.
+    source_variable_id: int | None = None
 
 
 class ConfigValueUpdate(BaseModel):
@@ -31,6 +34,7 @@ class ConfigValueUpdate(BaseModel):
     value: Any = None
     notes: str | None = None
     change_request_ref: str | None = None
+    source_variable_id: int | None = None
 
 
 class ConfigValueRead(BaseModel):
@@ -54,6 +58,7 @@ class ConfigValueRead(BaseModel):
     is_locked: bool
     locked_by: str | None
     locked_at: datetime | None
+    source_variable_id: int | None
 
 
 class ConfigValueHistoryRead(BaseModel):

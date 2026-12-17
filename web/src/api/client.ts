@@ -19,6 +19,8 @@ import type {
   SiteApprovedDesign,
   SystemSettings,
   UseCase,
+  VariableApplyResult,
+  VariableImpactItem,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
@@ -38,10 +40,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
   });
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail: string = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail ?? detail;
+      // FastAPI's own validation errors (422) shape detail as a list of
+      // {loc, msg, type} objects, not a plain string - without this, a
+      // non-string detail got passed straight into Error's message, which
+      // JS silently stringifies via ToString (giving the useless literal
+      // "[object Object]" for an object/single-element array) instead of
+      // throwing, so the real validation reason was lost.
+      if (Array.isArray(body.detail)) {
+        detail = body.detail.map((e: { loc?: unknown[]; msg?: string }) => `${(e.loc ?? []).join(".")}: ${e.msg ?? e}`).join("; ");
+      } else if (typeof body.detail === "string") {
+        detail = body.detail;
+      } else if (body.detail) {
+        detail = JSON.stringify(body.detail);
+      }
     } catch {
       // response body wasn't JSON - keep statusText
     }
@@ -108,6 +122,11 @@ export const globalDefaults = {
   update: (id: number, data: Partial<{ code: string; name: string; value: unknown; description: string | null }>) =>
     put<GlobalDefault>(`/api/global-defaults/${id}`, data),
   remove: (id: number) => del(`/api/global-defaults/${id}`),
+  // Every ConfigValue created via "Prefill from Variable" against this one.
+  impact: (id: number) => get<VariableImpactItem[]>(`/api/global-defaults/${id}/impact`),
+  // Pushes `value` out to every unlocked ConfigValue from impact() above -
+  // does NOT itself update the Variable's own row, call update() for that.
+  apply: (id: number, value: unknown) => post<VariableApplyResult>(`/api/global-defaults/${id}/apply`, { value }),
 };
 
 export const placeholderDocs = {
@@ -204,6 +223,7 @@ export const configValues = {
     value: unknown;
     notes?: string | null;
     change_request_ref?: string | null;
+    source_variable_id?: number | null;
   }) => post<ConfigValue>("/api/values", data),
   update: (
     id: number,
@@ -218,6 +238,7 @@ export const configValues = {
       value?: unknown;
       notes?: string | null;
       change_request_ref?: string | null;
+      source_variable_id?: number | null;
     },
   ) => put<ConfigValue>(`/api/values/${id}`, data),
   remove: (id: number) => del(`/api/values/${id}`),

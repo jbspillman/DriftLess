@@ -42,7 +42,7 @@ export type Namespace = {
 };
 
 export type ResourceLevel = "cluster" | "namespace" | "storage_pool" | "path" | "share_export";
-export type DataType = "bool" | "int" | "string" | "enum" | "json";
+export type DataType = "bool" | "int" | "string" | "enum" | "json" | "list";
 
 export type ApiTemplate = { method: string; path: string; body?: unknown };
 
@@ -92,6 +92,29 @@ export type ConfigValue = {
   is_locked: boolean;
   locked_by: string | null;
   locked_at: string | null;
+  // Set when this value was created via "Prefill from Variable" - lets
+  // editing that Variable later offer to push the new value out here too.
+  source_variable_id: number | null;
+};
+
+export type VariableImpactItem = {
+  config_value_id: number;
+  setting_id: number;
+  setting_key: string;
+  region_id: number | null;
+  site_id: number | null;
+  business_unit_id: number | null;
+  usecase_id: number | null;
+  product_version_id: number | null;
+  environment_id: number | null;
+  namespace_type: NamespaceType | null;
+  current_value: unknown;
+  is_locked: boolean;
+};
+
+export type VariableApplyResult = {
+  updated_config_value_ids: number[];
+  skipped_locked_config_value_ids: number[];
 };
 
 export type ConfigValueHistoryEntry = {
@@ -115,6 +138,7 @@ export type MatchedScope = {
   environment_id: number | null;
   namespace_type: NamespaceType | null;
   score: number;
+  source_variable_code: string | null;
 };
 
 export type ResolvedSetting = {
@@ -128,6 +152,10 @@ export type ResolvedSetting = {
   api_set: ApiTemplate | null;
   cli_get: string | null;
   cli_set: string | null;
+  // Populated instead of api_set/cli_set for "list" data_type settings -
+  // the set-template rendered once per element, not once for the whole value.
+  api_set_each: ApiTemplate[] | null;
+  cli_set_each: string[] | null;
   render_error: string | null;
 };
 

@@ -13,6 +13,7 @@ class MatchedScope(BaseModel):
     environment_id: int | None
     namespace_type: str | None
     score: int
+    source_variable_code: str | None = None
 
 
 class ResolvedSettingRead(BaseModel):
@@ -26,4 +27,9 @@ class ResolvedSettingRead(BaseModel):
     api_set: dict | None
     cli_get: str | None
     cli_set: str | None
+    # Populated instead of api_set/cli_set for "list" data_type settings,
+    # where the set-template renders once per element rather than once for
+    # the whole value - see resolve.py::_render_for_setting.
+    api_set_each: list[dict] | None = None
+    cli_set_each: list[str] | None = None
     render_error: str | None = None

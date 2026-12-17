@@ -312,7 +312,7 @@ export function ResolveLookup() {
       parts.push(`Version=${versionList.find((v) => v.id === ms.product_version_id)?.version ?? ms.product_version_id}`);
     if (ms.environment_id)
       parts.push(`Env=${environmentList.find((e) => e.id === ms.environment_id)?.code ?? ms.environment_id}`);
-    return parts.length ? parts.join(", ") : "Global default";
+    return parts.length ? parts.join(", ") : "Global Default";
   }
 
   return (
@@ -323,80 +323,13 @@ export function ResolveLookup() {
         the expected configuration for that combination.
       </p>
 
-      {/* Pattern drives everything else here: which Product applies at a given
-          Site often depends on the Pattern (e.g. a small site's "UserFile"
-          pattern is ONTAP, a large site's is OneFS - see SiteApprovedDesign),
-          so Pattern is the first real decision, then Region/Site (location),
-          then Product/Version narrow automatically once both are known.
-          Business Unit/Environment/Namespace Type stay independent since
-          nothing ties them to the others in the data model. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.75rem", maxWidth: 760 }}>
-        <label>
-          UseCase / Pattern
-          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
-            <option value="">(any)</option>
-            {visibleUsecaseList.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Region
-          <select
-            value={regionId}
-            onChange={(e) => {
-              const newRegionId = e.target.value;
-              setRegionId(newRegionId);
-              setSiteId(""); // explicit region change - Site no longer necessarily valid
-              // Pattern no longer necessarily valid either, if it's restricted
-              // to specific regions and this isn't one of them.
-              if (usecaseId) {
-                const usecase = usecaseList.find((u) => String(u.id) === usecaseId);
-                if (usecase && newRegionId && !usecase.effective_applicable_region_ids.includes(Number(newRegionId))) {
-                  setUsecaseId("");
-                }
-              }
-            }}
-            style={selectStyle}
-          >
-            <option value="">(any)</option>
-            {regionList.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Site
-          <select
-            value={siteId}
-            onChange={(e) => {
-              const newSiteId = e.target.value;
-              setSiteId(newSiteId);
-              // Site implies its Region, and the resolution engine matches
-              // dimensions independently (it doesn't infer hierarchy) - so
-              // keep Region in sync or region-scoped overrides silently stop matching.
-              if (newSiteId) {
-                const site = siteList.find((s) => String(s.id) === newSiteId);
-                if (site) setRegionId(String(site.region_id));
-              }
-            }}
-            style={selectStyle}
-          >
-            <option value="">(any)</option>
-            {siteList.map((s) => (
-              <option key={s.id} value={s.id}>
-                {regionId
-                  ? `[${s.site_number}] ${s.code}`
-                  : `[${s.site_number}] ${s.code} (${regionList.find((r) => r.id === s.region_id)?.code ?? s.region_id})`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+      {/* Product/UseCase/Environment are the main decision - everything else
+          here narrows an already-chosen Product/UseCase further and is
+          genuinely optional (a ConfigValue with those dimensions left null
+          still resolves via the global default), so they get their own grid
+          below, visually secondary to this one. */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.5rem", maxWidth: 600 }}>
+        <label style={labelStyle}>
           Product
           <select
             value={productId}
@@ -428,7 +361,87 @@ export function ResolveLookup() {
             </span>
           )}
         </label>
-        <label>
+        <label style={labelStyle}>
+          UseCase / Pattern
+          <select value={usecaseId} onChange={(e) => setUsecaseId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {visibleUsecaseList.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={labelStyle}>
+          Environment
+          <select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)} style={selectStyle}>
+            <option value="">(any)</option>
+            {environmentList.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <p style={{ color: "#666", fontSize: "0.85rem", margin: "1rem 0 0.5rem" }}>Optional - narrows the match further</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.5rem", maxWidth: 600 }}>
+        <label style={labelStyle}>
+          Region
+          <select
+            value={regionId}
+            onChange={(e) => {
+              const newRegionId = e.target.value;
+              setRegionId(newRegionId);
+              setSiteId(""); // explicit region change - Site no longer necessarily valid
+              // Pattern no longer necessarily valid either, if it's restricted
+              // to specific regions and this isn't one of them.
+              if (usecaseId) {
+                const usecase = usecaseList.find((u) => String(u.id) === usecaseId);
+                if (usecase && newRegionId && !usecase.effective_applicable_region_ids.includes(Number(newRegionId))) {
+                  setUsecaseId("");
+                }
+              }
+            }}
+            style={selectStyle}
+          >
+            <option value="">(any)</option>
+            {regionList.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={labelStyle}>
+          Site
+          <select
+            value={siteId}
+            onChange={(e) => {
+              const newSiteId = e.target.value;
+              setSiteId(newSiteId);
+              // Site implies its Region, and the resolution engine matches
+              // dimensions independently (it doesn't infer hierarchy) - so
+              // keep Region in sync or region-scoped overrides silently stop matching.
+              if (newSiteId) {
+                const site = siteList.find((s) => String(s.id) === newSiteId);
+                if (site) setRegionId(String(site.region_id));
+              }
+            }}
+            style={selectStyle}
+          >
+            <option value="">(any)</option>
+            {siteList.map((s) => (
+              <option key={s.id} value={s.id}>
+                {regionId
+                  ? `[${s.site_number}] ${s.code}`
+                  : `[${s.site_number}] ${s.code} (${regionList.find((r) => r.id === s.region_id)?.code ?? s.region_id})`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={labelStyle}>
           Product Version
           <select value={versionId} onChange={(e) => setVersionId(e.target.value)} style={selectStyle} disabled={!productId}>
             <option value="">(any)</option>
@@ -442,7 +455,7 @@ export function ResolveLookup() {
             <span style={{ color: "#b45309", fontSize: "0.8rem" }}>No approved version of this Product for this Site + Pattern.</span>
           )}
         </label>
-        <label>
+        <label style={labelStyle}>
           Business Unit
           <select value={businessUnitId} onChange={(e) => setBusinessUnitId(e.target.value)} style={selectStyle}>
             <option value="">(any)</option>
@@ -453,18 +466,7 @@ export function ResolveLookup() {
             ))}
           </select>
         </label>
-        <label>
-          Environment
-          <select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)} style={selectStyle}>
-            <option value="">(any)</option>
-            {environmentList.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+        <label style={labelStyle}>
           Namespace Type
           <select
             value={namespaceType}
@@ -578,7 +580,7 @@ export function ResolveLookup() {
         <table style={{ marginTop: "1.5rem", width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              {["Setting", "Resource Level", "Applicable", "Value", "Applied At", "CLI Get", "CLI Set", "Note"].map((h) => (
+              {["Setting", "Resource Level", "Applicable", "Value", "Applied At", "API Get", "API Set", "CLI Get", "CLI Set", "Note"].map((h) => (
                 <th key={h} style={thStyle}>
                   {h}
                 </th>
@@ -602,7 +604,13 @@ export function ResolveLookup() {
                 <td style={tdStyle}>{r.resource_level}</td>
                 <td style={tdStyle}>{r.applicable ? "yes" : "no (version)"}</td>
                 <td style={tdStyle}>
-                  {r.value === null ? <em>unset</em> : <pre style={jsonPreStyle}>{prettyJson(r.value)}</pre>}
+                  {r.value === null ? (
+                    <em>unset</em>
+                  ) : r.matched_scope?.source_variable_code ? (
+                    <ExpandableJson label={`Variable: ${r.matched_scope.source_variable_code}`} content={r.value} />
+                  ) : (
+                    <pre style={jsonPreStyle}>{prettyJson(r.value)}</pre>
+                  )}
                 </td>
                 <td style={tdStyle}>
                   {appliedAtLabel(r.matched_scope)}
@@ -610,8 +618,28 @@ export function ResolveLookup() {
                     <div style={{ color: "#999", fontSize: "0.75rem" }}>ConfigValue #{r.matched_scope.config_value_id}</div>
                   )}
                 </td>
+                <td style={tdStyle}>{r.api_get ? <ExpandableJson label="view" content={r.api_get} /> : "-"}</td>
+                <td style={tdStyle}>
+                  {r.api_set_each ? (
+                    <ExpandableJson label={`view (${r.api_set_each.length})`} content={r.api_set_each} />
+                  ) : r.api_set ? (
+                    <ExpandableJson label="view" content={r.api_set} />
+                  ) : (
+                    "-"
+                  )}
+                </td>
                 <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_get ?? "-"}</td>
-                <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>{r.cli_set ?? "-"}</td>
+                <td style={{ ...tdStyle, fontFamily: "monospace", fontSize: "0.85rem" }}>
+                  {r.cli_set_each ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                      {r.cli_set_each.map((cmd, i) => (
+                        <div key={i}>{cmd}</div>
+                      ))}
+                    </div>
+                  ) : (
+                    r.cli_set ?? "-"
+                  )}
+                </td>
                 <td style={{ ...tdStyle, color: "#b45309" }}>{r.render_error ?? ""}</td>
               </tr>
             ))}
@@ -622,8 +650,35 @@ export function ResolveLookup() {
   );
 }
 
-const selectStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
-const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+/** Keeps the API Get/Set columns out of the way until someone actually
+ * needs them - a "view" link that expands the rendered JSON inline below
+ * it. Click-to-expand rather than hover: a floating hover box risked
+ * overlapping/covering content further down the page for rows near the
+ * bottom, and hover is generally less reliable for something you want to
+ * actually read or copy from. Inline expansion just pushes the row taller
+ * instead, no overlap possible. */
+function ExpandableJson({ label, content }: { label: string; content: unknown }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div>
+      <a
+        href="#"
+        onClick={(e) => {
+          e.preventDefault();
+          setExpanded((v) => !v);
+        }}
+        style={{ fontSize: "0.8rem" }}
+      >
+        {expanded ? "hide" : label}
+      </a>
+      {expanded && <pre style={jsonPreStyle}>{prettyJson(content)}</pre>}
+    </div>
+  );
+}
+
+const selectStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.3rem", fontSize: "0.85rem" };
+const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.3rem", fontSize: "0.85rem" };
+const labelStyle: React.CSSProperties = { fontSize: "0.8rem", fontWeight: 600, color: "#444" };
 // Smaller controls for the Target Identifiers section - that grid has many
 // more fields than the main scope picker above it, so full-size selects/
 // inputs there felt oversized.

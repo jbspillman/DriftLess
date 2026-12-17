@@ -24,6 +24,8 @@ import sys
 import paramiko
 
 from _sims import find_sim, load_sims
+from isi_debug_pretty import parse as parse_isi_debug
+from isi_debug_pretty import render as render_isi_debug
 
 
 def run_command(sim: dict, command: str, timeout: int = 20) -> tuple[str, str, int]:
@@ -68,6 +70,11 @@ def main() -> None:
         help="OneFS only - insert `isi --debug` to also print the real REST call(s) backing the command",
     )
     parser.add_argument("--list", action="store_true", help="List configured simulators and exit")
+    parser.add_argument(
+        "--raw",
+        action="store_true",
+        help="With --debug, print the unparsed isi --debug output instead of the pretty-printed trace",
+    )
     args = parser.parse_args()
 
     sims = load_sims()
@@ -86,9 +93,22 @@ def main() -> None:
     out, err, code = run_command(sim, command)
     if out:
         print(out, end="")
-    if err:
+    # OneFS writes the `isi --debug` REST trace to stderr, not stdout.
+    pairs = [] if args.raw or not args.debug else _try_parse_isi_debug(err)
+    if pairs:
+        print(render_isi_debug(pairs))
+    elif err:
         print(err, end="", file=sys.stderr)
     sys.exit(code)
+
+
+def _try_parse_isi_debug(out: str) -> list:
+    try:
+        return parse_isi_debug(out)
+    except (SyntaxError, ValueError):
+        # --debug output didn't match the expected rest.py format (e.g. OneFS
+        # changed its log format) - fall back to printing it raw.
+        return []
 
 
 if __name__ == "__main__":

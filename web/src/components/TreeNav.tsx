@@ -242,7 +242,7 @@ export function TreeNav({
         ))}
       </Section>
 
-      <Section title="Global Defaults" onAdd={canEdit ? onAddGlobalDefault : undefined}>
+      <Section title="Variables" onAdd={canEdit ? onAddGlobalDefault : undefined}>
         {globalDefaultList.map((gd) => (
           <Row
             key={gd.id}

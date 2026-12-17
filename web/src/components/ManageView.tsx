@@ -27,6 +27,7 @@ import type {
   Site,
   SiteApprovedDesign,
   UseCase,
+  VariableImpactItem,
 } from "../api/types";
 import {
   AddClusterForm,
@@ -594,6 +595,8 @@ function GlobalDefaultDetail({
   const [valueText, setValueText] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [impact, setImpact] = useState<VariableImpactItem[] | null>(null);
+  const [pendingValue, setPendingValue] = useState<unknown>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -603,35 +606,75 @@ function GlobalDefaultDetail({
       setValueText(prettyJson(globalDefault.value));
       setDescription(globalDefault.description ?? "");
     }
+    setImpact(null);
   }, [globalDefault]);
 
   if (!globalDefault) return null;
 
-  async function handleSave() {
+  function parseValueText(): unknown {
+    return JSON.parse(valueText);
+  }
+
+  // Save always updates the Variable's own row. If anything was ever
+  // prefilled from it, this first shows what else WOULD change instead of
+  // saving outright - editing a Variable shouldn't silently ripple into
+  // overrides nobody's reviewed, see GlobalDefault.__doc__.
+  async function handleSaveClick() {
     setError(null);
     let value: unknown;
     try {
-      value = JSON.parse(valueText);
+      value = parseValueText();
     } catch {
       setError("Value must be valid JSON");
       return;
     }
     try {
+      const affected = await globalDefaults.impact(globalDefaultId);
+      if (affected.length === 0) {
+        await saveVariableOnly(value);
+        return;
+      }
+      setPendingValue(value);
+      setImpact(affected);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to check impact");
+    }
+  }
+
+  async function saveVariableOnly(value: unknown) {
+    try {
       await globalDefaults.update(globalDefaultId, { code, name, value, description: description || null });
+      setImpact(null);
       onChanged();
-      showToast("Global default saved.");
+      showToast("Variable saved.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Save failed");
     }
   }
 
+  async function handleApplyEverywhere() {
+    try {
+      await globalDefaults.update(globalDefaultId, { code, name, value: pendingValue, description: description || null });
+      const result = await globalDefaults.apply(globalDefaultId, pendingValue);
+      setImpact(null);
+      onChanged();
+      const skipped = result.skipped_locked_config_value_ids.length;
+      showToast(
+        `Variable saved. Updated ${result.updated_config_value_ids.length} override(s)` +
+          (skipped > 0 ? `, skipped ${skipped} locked (unlock to apply).` : "."),
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Apply failed");
+    }
+  }
+
   async function handleDelete() {
-    if (!window.confirm("Delete this global default?")) return;
+    if (!window.confirm("Delete this variable?")) return;
     try {
       await globalDefaults.remove(globalDefaultId);
       onChanged();
       onDeleted();
-      showToast("Global default deleted.");
+      showToast("Variable deleted.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed");
     }
@@ -639,7 +682,7 @@ function GlobalDefaultDetail({
 
   return (
     <div>
-      <h2>Global Default</h2>
+      <h2>Variable</h2>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 480 }}>
         <label>
           Code
@@ -665,9 +708,52 @@ function GlobalDefaultDetail({
         </label>
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {canEdit && (
+      {impact && (
+        <div style={{ border: "1px solid #ddd", borderRadius: 6, padding: "0.75rem", marginTop: "0.75rem", maxWidth: 700 }}>
+          <strong>
+            {impact.length} override{impact.length === 1 ? "" : "s"} were prefilled from this Variable:
+          </strong>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "0.5rem" }}>
+            <thead>
+              <tr>
+                <th style={thStyle}>Setting</th>
+                <th style={thStyle}>Scope</th>
+                <th style={thStyle}>Current value</th>
+                <th style={thStyle}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {impact.map((item) => (
+                <tr key={item.config_value_id}>
+                  <td style={tdStyle}>{item.setting_key}</td>
+                  <td style={tdStyle}>{rawScopeSummary(item)}</td>
+                  <td style={tdStyle}>
+                    <pre style={jsonPreStyle}>{prettyJson(item.current_value)}</pre>
+                  </td>
+                  <td style={tdStyle}>
+                    {item.is_locked ? (
+                      <span style={{ color: "#999" }}>locked - will be skipped</span>
+                    ) : (
+                      <span style={{ color: "#166534" }}>will update to the new value</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ color: "#666", fontSize: "0.85rem", marginTop: "0.5rem" }}>
+            An override typed independently (never prefilled from this Variable) never shows up here and is never touched.
+          </p>
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
+            <button onClick={handleApplyEverywhere}>Save &amp; apply to unlocked overrides</button>
+            <button onClick={() => saveVariableOnly(pendingValue)}>Only update the Variable</button>
+            <button onClick={() => setImpact(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {canEdit && !impact && (
         <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
-          <button onClick={handleSave}>Save</button>
+          <button onClick={handleSaveClick}>Save</button>
           <button onClick={handleDelete} style={{ color: "crimson" }}>
             Delete
           </button>
@@ -1367,6 +1453,26 @@ async function siteListAcrossRegions(): Promise<Site[]> {
 }
 
 const inputStyle: React.CSSProperties = { display: "block", width: "100%", padding: "0.4rem" };
+const thStyle: React.CSSProperties = { textAlign: "left", borderBottom: "2px solid #ddd", padding: "0.4rem", fontSize: "0.85rem" };
+const tdStyle: React.CSSProperties = { borderBottom: "1px solid #eee", padding: "0.4rem", fontSize: "0.85rem", verticalAlign: "top" };
+const jsonPreStyle: React.CSSProperties = { margin: 0, fontFamily: "monospace", fontSize: "0.8rem", whiteSpace: "pre-wrap", wordBreak: "break-word" };
+
+// Raw scope summary for the Variable impact preview - no name lookups
+// (region/site/etc. names) since this component doesn't load those
+// catalogs; just shows which scope dimensions are set and their raw ids.
+// Good enough to recognize "yes that's the EMEA one", not meant to match
+// LayersPanel's fuller scopeSummary() exactly.
+function rawScopeSummary(item: VariableImpactItem): string {
+  const parts: string[] = [];
+  if (item.region_id) parts.push(`region_id=${item.region_id}`);
+  if (item.site_id) parts.push(`site_id=${item.site_id}`);
+  if (item.business_unit_id) parts.push(`business_unit_id=${item.business_unit_id}`);
+  if (item.usecase_id) parts.push(`usecase_id=${item.usecase_id}`);
+  if (item.product_version_id) parts.push(`product_version_id=${item.product_version_id}`);
+  if (item.environment_id) parts.push(`environment_id=${item.environment_id}`);
+  if (item.namespace_type) parts.push(`namespace_type=${item.namespace_type}`);
+  return parts.length ? parts.join(", ") : "Global Default";
+}
 
 function useLoaded<T>(loader: () => Promise<T | undefined>, deps: unknown[]): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);

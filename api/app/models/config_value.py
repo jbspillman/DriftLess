@@ -37,6 +37,13 @@ class ConfigValue(Base):
     # The request/ticket that justified this override - notes stays free-text "why it differs".
     change_request_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
+    # Set when this value was created via "Prefill from Variable" (see
+    # AddLayerForm/GlobalDefaultEditForm in the frontend) - lets editing that
+    # GlobalDefault later offer to push the new value out here too (see
+    # GET/POST /api/global-defaults/{id}/impact and /apply). Null for a value
+    # typed independently, which a Variable edit never touches.
+    source_variable_id: Mapped[int | None] = mapped_column(ForeignKey("global_defaults.id"), nullable=True)
+
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)

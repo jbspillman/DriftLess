@@ -68,7 +68,7 @@ function scopeSummary(cv: ConfigValue, lookups: Lookups): string {
     parts.push(`Version=${lookups.versions.find((v) => v.id === cv.product_version_id)?.version ?? cv.product_version_id}`);
   if (cv.environment_id)
     parts.push(`Env=${lookups.environments.find((e) => e.id === cv.environment_id)?.code ?? cv.environment_id}`);
-  return parts.length ? parts.join(", ") : "Global default";
+  return parts.length ? parts.join(", ") : "Global Default";
 }
 
 type Lookups = {
@@ -224,7 +224,7 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
           {globalDefault === null && (
             <tr>
               <td style={tdStyle}>0</td>
-              <td style={tdStyle}>Global default</td>
+              <td style={tdStyle}>Global Default</td>
               <td style={tdStyle} colSpan={5}>
                 <em style={{ color: "#999" }}>Not set - nothing resolves here until a more specific layer matches.</em>
               </td>
@@ -249,7 +249,14 @@ export function LayersPanel({ setting, canEdit }: { setting: ConfigSetting; canE
               <Fragment key={cv.id}>
                 <tr>
                   <td style={tdStyle}>{scoreOf(cv)}</td>
-                  <td style={tdStyle}>{scopeSummary(cv, lookups)}</td>
+                  <td style={tdStyle}>
+                    {scopeSummary(cv, lookups)}
+                    {cv.source_variable_id && (
+                      <div style={{ color: "#999", fontSize: "0.75rem" }}>
+                        from Variable: {lookups.globalDefaults.find((g) => g.id === cv.source_variable_id)?.code ?? cv.source_variable_id}
+                      </div>
+                    )}
+                  </td>
                   <td style={tdStyle}>
                     <pre style={jsonPreStyle}>{prettyJson(cv.value)}</pre>
                   </td>
@@ -388,7 +395,7 @@ function AddLayerForm({
   const [value, setValue] = useState(existing ? (typeof existing.value === "string" ? existing.value : prettyJson(existing.value)) : "");
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [changeRequestRef, setChangeRequestRef] = useState(existing?.change_request_ref ?? "");
-  const [prefillId, setPrefillId] = useState("");
+  const [prefillId, setPrefillId] = useState(existing?.source_variable_id ? String(existing.source_variable_id) : "");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
@@ -408,6 +415,16 @@ function AddLayerForm({
 
   function parseValue(): unknown {
     if (setting.data_type === "bool") return value === "true";
+    // ListValueEditor always hands back a JSON array string - drop blank
+    // rows (e.g. the single empty row a fresh list starts with) rather than
+    // saving them as real elements.
+    if (setting.data_type === "list") {
+      try {
+        return (JSON.parse(value) as string[]).filter((item) => item.trim() !== "");
+      } catch {
+        return [];
+      }
+    }
     // Valid-JSON-syntax check, not a data-type-specific check - if it
     // parses as JSON (number, array, object, quoted string, ...), use that;
     // otherwise treat it as a literal string. Same pattern as the API SET
@@ -433,6 +450,7 @@ function AddLayerForm({
       value: parseValue(),
       notes: notes || null,
       change_request_ref: changeRequestRef || null,
+      source_variable_id: prefillId ? Number(prefillId) : null,
     };
     try {
       if (existing) {
@@ -501,6 +519,8 @@ function AddLayerForm({
               <option value="true">true</option>
               <option value="false">false</option>
             </select>
+          ) : setting.data_type === "list" ? (
+            <ListValueEditor value={value} onChange={setValue} />
           ) : (
             <textarea
               value={value}
@@ -515,7 +535,7 @@ function AddLayerForm({
       </div>
       {lookups.globalDefaults.length > 0 && (
         <label>
-          Prefill value from Global Default (copies in once, doesn't stay linked)
+          Prefill value from Variable (copies in once, doesn't stay linked)
           <select value={prefillId} onChange={(e) => handlePrefill(e.target.value)} style={inputStyle}>
             <option value="">(none)</option>
             {lookups.globalDefaults.map((g) => (
@@ -563,8 +583,8 @@ function GlobalDefaultEditForm({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(existing ? (typeof existing.value === "string" ? existing.value : prettyJson(existing.value)) : "");
-  const [notes, setNotes] = useState(existing?.notes ?? "Global default.");
-  const [prefillId, setPrefillId] = useState("");
+  const [notes, setNotes] = useState(existing?.notes ?? "Global Default.");
+  const [prefillId, setPrefillId] = useState(existing?.source_variable_id ? String(existing.source_variable_id) : "");
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
@@ -577,6 +597,13 @@ function GlobalDefaultEditForm({
 
   function parseValue(): unknown {
     if (setting.data_type === "bool") return value === "true";
+    if (setting.data_type === "list") {
+      try {
+        return (JSON.parse(value) as string[]).filter((item) => item.trim() !== "");
+      } catch {
+        return [];
+      }
+    }
     try {
       return JSON.parse(value);
     } catch {
@@ -588,12 +615,18 @@ function GlobalDefaultEditForm({
     e.preventDefault();
     setError(null);
     try {
+      const sourceVariableId = prefillId ? Number(prefillId) : null;
       if (existing) {
-        await configValues.update(existing.id, { value: parseValue(), notes: notes || null });
-        showToast("Global default updated.");
+        await configValues.update(existing.id, { value: parseValue(), notes: notes || null, source_variable_id: sourceVariableId });
+        showToast("Global Default updated.");
       } else {
-        await configValues.create({ setting_id: setting.id, value: parseValue(), notes: notes || null });
-        showToast("Global default created.");
+        await configValues.create({
+          setting_id: setting.id,
+          value: parseValue(),
+          notes: notes || null,
+          source_variable_id: sourceVariableId,
+        });
+        showToast("Global Default created.");
       }
       await onSaved();
     } catch (err) {
@@ -615,6 +648,8 @@ function GlobalDefaultEditForm({
             <option value="true">true</option>
             <option value="false">false</option>
           </select>
+        ) : setting.data_type === "list" ? (
+          <ListValueEditor value={value} onChange={setValue} />
         ) : (
           <textarea
             value={value}
@@ -628,7 +663,7 @@ function GlobalDefaultEditForm({
       </label>
       {lookups.globalDefaults.length > 0 && (
         <label>
-          Prefill value from Global Default (copies in once, doesn't stay linked)
+          Prefill value from Variable (copies in once, doesn't stay linked)
           <select value={prefillId} onChange={(e) => handlePrefill(e.target.value)} style={inputStyle}>
             <option value="">(none)</option>
             {lookups.globalDefaults.map((g) => (
@@ -651,6 +686,50 @@ function GlobalDefaultEditForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Repeatable-row editor for "list" data_type settings (e.g. NTP servers) -
+ * each row is one array element, applied via its own separate CLI/API call
+ * at resolve time (see resolve.py's per-element rendering) since the vendor
+ * API has no "set the whole list" request. Still backs the same JSON-array
+ * string state as the plain textarea, just with a friendlier input than
+ * hand-typing JSON. */
+function ListValueEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  let items: string[];
+  try {
+    const parsed = JSON.parse(value || "[]");
+    items = Array.isArray(parsed) && parsed.length > 0 ? parsed.map(String) : [""];
+  } catch {
+    items = [""];
+  }
+
+  function commit(next: string[]) {
+    onChange(JSON.stringify(next));
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+      {items.map((item, i) => (
+        <div key={i} style={{ display: "flex", gap: "0.35rem" }}>
+          <input
+            value={item}
+            onChange={(e) => {
+              const next = [...items];
+              next[i] = e.target.value;
+              commit(next);
+            }}
+            style={inputStyle}
+          />
+          <button type="button" onClick={() => commit(items.filter((_, idx) => idx !== i))} disabled={items.length === 1}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => commit([...items, ""])} style={{ alignSelf: "flex-start" }}>
+        + Add
+      </button>
+    </div>
   );
 }
 

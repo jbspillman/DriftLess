@@ -129,7 +129,7 @@ export function SettingsForProductPanel({
               await configValues.create({
                 setting_id: created.id,
                 value: global_value,
-                notes: "Global default set at creation.",
+                notes: "Global Default set at creation.",
               });
               await refresh();
               setShowAdd(false);
@@ -329,7 +329,7 @@ function SettingDetail({
               onChange={(e) => setDataType(e.target.value as DataType)}
               style={inputStyle}
             >
-              {(["bool", "int", "string", "enum", "json"] as DataType[]).map((t) => (
+              {(["bool", "int", "string", "enum", "json", "list"] as DataType[]).map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>

@@ -223,7 +223,7 @@ export function AddGlobalDefaultForm({
     }
     try {
       await onAdd({ code, name, value, description: description || null });
-      showToast("Global default created.");
+      showToast("Variable created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Create failed");
     }
@@ -231,7 +231,7 @@ export function AddGlobalDefaultForm({
 
   return (
     <form onSubmit={handleSubmit} style={{ maxWidth: 480 }}>
-      <h2>Add Global Default</h2>
+      <h2>Add Variable</h2>
       <p style={{ color: "#666", fontSize: "0.85rem" }}>
         A reusable reference value (e.g. standard NTP/DNS/LDAP servers) independent of any platform. Picking one when
         creating a setting's override copies this value in once - it does not stay linked.
